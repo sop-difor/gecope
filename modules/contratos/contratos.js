@@ -13,7 +13,16 @@ let checklistAditivoState = {
     versoes: []
 };
 
+// Quem pode criar e excluir versões do checklist: admin e gerente (Diretor).
+// Espelha checklist_aditivo_pode_escrever() no banco (sql/fix_checklist_aditivo_escrita_gerente.sql).
+function podeGravarChecklistAditivo() {
+    return ['admin', 'gerente'].includes(getCurrentUserRole());
+}
+
 async function carregarChecklistAditivo(processoStr, processoId) {
+    const btnNovo = document.getElementById('btn-preencher-checklist');
+    if (btnNovo) btnNovo.style.display = podeGravarChecklistAditivo() ? '' : 'none';
+
     const elResumo = document.getElementById('det_checklist_status');
     const elHistWrap = document.getElementById('det_checklist_historico_wrap');
     const elHist = document.getElementById('det_checklist_historico');
@@ -58,7 +67,7 @@ async function carregarChecklistAditivo(processoStr, processoId) {
         if (elHist) {
             const total = data.length;
             const ascendente = data.slice().reverse();
-            const podeExcluir = getCurrentUserRole() === 'admin';
+            const podeExcluir = podeGravarChecklistAditivo();
             elHist.innerHTML = ascendente.map((reg, idxAsc) => {
                 const versao = String(idxAsc + 1).padStart(2, '0');
                 const dt = new Date(reg.created_at).toLocaleString('pt-BR');
@@ -90,7 +99,7 @@ async function carregarChecklistAditivo(processoStr, processoId) {
 // Versão 03 continua "03" mesmo se a 02 for apagada, pra não confundir quem já
 // viu/citou aquele número antes (mesmo critério usado na exclusão da Curva ABC).
 async function excluirChecklistAditivo(checklistId, versao) {
-    if (getCurrentUserRole() !== 'admin') return;
+    if (!podeGravarChecklistAditivo()) return;
     if (!confirm(`Excluir a Versão ${versao} do checklist de documentação? Essa ação não pode ser desfeita.`)) return;
 
     const { error } = await sbClient.from('checklist_documentacao_aditivo').delete().eq('id', checklistId);
