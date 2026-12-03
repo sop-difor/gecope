@@ -70,6 +70,10 @@
         if (typeof updateReuniao === 'function') {
             try { updateReuniao(); } catch (e) { console.warn('[Tratativas] updateReuniao:', e); }
         }
+        // Painel geral (tratativas-painel.js): número da aba e, se estiver aberto, os dados.
+        if (window.GecopeTratativasPainel) {
+            try { GecopeTratativasPainel.atualizarAba(); } catch (e) { /* o painel nunca bloqueia a lista */ }
+        }
     }
 
     function atividade(texto, d) {
@@ -292,6 +296,8 @@
         J.seq++;
         J.modo = 'lista';
         atualizarLista();
+        // Avisa o painel geral para recarregar (algo pode ter mudado na janela).
+        document.dispatchEvent(new CustomEvent('gecope:tratativas-alteradas', { detail: { processoId: J.pid } }));
         if (J.focoAntes && document.contains(J.focoAntes)) try { J.focoAntes.focus(); } catch (e) { /* noop */ }
     }
 
@@ -873,5 +879,10 @@
         }
     }
 
-    window.GecopeTratativas = { carregar, botaoHTML, abrir, fechar, estado, ehVencido, get disponivel() { return disponivel; } };
+    // situacao/TIPOS/MEIOS/diasEntre/hojeISO: usados pelo painel geral (tratativas-painel.js), para que
+    // "vencido", "cumprido no prazo" e "não cumprido" sigam exatamente a mesma regra da janela.
+    window.GecopeTratativas = {
+        carregar, botaoHTML, abrir, fechar, estado, ehVencido, situacao, diasEntre, hojeISO, TIPOS, MEIOS,
+        get disponivel() { return disponivel; }
+    };
 })();

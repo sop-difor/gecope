@@ -4074,6 +4074,8 @@ function toggleFiltroAlertaDiligencia() {
 
 function switchProcessTab(tab) {
     window.currentProcessesTab = tab;
+    // Sai do painel de Tratativas (4ª aba, tratativas-painel.js), se estiver aberto.
+    if (window.GecopeTratativasPainel) GecopeTratativasPainel.esconder();
     const tabIds = ['btn-tab-ativos', 'btn-tab-aprovados', 'btn-tab-arquivados'];
     tabIds.forEach(id => {
         const el = document.getElementById(id);

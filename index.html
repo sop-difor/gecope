@@ -23,6 +23,7 @@
     <link rel="stylesheet" href="modules/curva-abc/conferencia.css">
     <link rel="stylesheet" href="modules/curva-abc/comparacao.css">
     <link rel="stylesheet" href="modules/processos/tratativas.css">
+    <link rel="stylesheet" href="modules/processos/tratativas-painel.css">
 
     <!-- Scripts Críticos e Bibliotecas (Mantidos) -->
     <link rel="preconnect" href="https://qexdnxqmiaarzwwwrcor.supabase.co" crossorigin>
@@ -353,6 +354,11 @@
                     </button>
                     <button type="button" class="proc-tab" id="btn-tab-arquivados"
                         onclick="switchProcessTab('arquivados')">Arquivados <span class="proc-tab-n" id="n-tab-arquivados">0</span></button>
+                    <!-- Painel geral das Tratativas com a Fiscalização (modules/processos/tratativas-painel.js).
+                         Escondido até a tabela existir no banco; o número é de processos com prazo vencido. -->
+                    <button type="button" class="proc-tab proc-tab-trt" id="btn-tab-tratativas" hidden
+                        onclick="GecopeTratativasPainel.mostrar()" title="Painel de acompanhamento das tratativas com a Fiscalização">
+                        <i class="bi bi-journal-text" aria-hidden="true"></i> Tratativas <span class="proc-tab-n is-alerta" id="n-tab-tratativas" hidden>0</span></button>
                 </div>
             </nav>
 
@@ -2205,6 +2211,10 @@
                                 </button>
                             </div>
                         </div>
+
+                        <!-- Aba "Tratativas": painel geral (modules/processos/tratativas-painel.js). Enquanto
+                             ela está aberta, #pane-reuniao.is-painel-trt esconde faixa, filtros e tabela. -->
+                        <div id="proc-painel-trt" hidden></div>
 
                         <div class="proc-strip" role="group" aria-label="Resumo por situação">
                             <button type="button" class="proc-strip-item is-todos active" data-atalho="todos" aria-pressed="true" onclick="filtrarProcessosPorStatus('todos')">
@@ -5267,6 +5277,7 @@
                                                                     <script src="modules/contratos/contratos.js"></script>
                                                                     <script src="modules/atividades/atividades.js"></script>
                                                                     <script src="modules/processos/tratativas.js"></script>
+                                                                    <script src="modules/processos/tratativas-painel.js"></script>
                                                                     <script src="modules/processos/processos.js"></script>
 
 </body>
