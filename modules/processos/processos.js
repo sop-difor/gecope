@@ -2029,6 +2029,7 @@ async function _carregarDadosSupabaseInterno() {
         // continua disponível só no botão explícito "Limpar filtros".
         updateDashboard();
         iniciarVarreduraRiscoDiligencia();
+        if (window.GecopeTratativas) GecopeTratativas.carregar();
     } catch (e) {
         console.error('Erro ao atualizar UI:', e);
     }
@@ -4961,6 +4962,10 @@ function _updateReuniaoInterno() {
         if (comStatus && s.length > 0 && !allS) {
             rows = rows.filter(d => s.includes(d.status || "Não informado"));
         }
+        // Atalho "Prazo vencido" da faixa (Tratativas com a Fiscalização, tratativas.js).
+        if (comStatus && _trtSoVencidos && window.GecopeTratativas) {
+            rows = rows.filter(d => GecopeTratativas.ehVencido(d.id));
+        }
         if (m.length > 0 && !allM) {
             rows = rows.filter(d => m.includes(getMetaSt(d)));
         }
@@ -5023,6 +5028,14 @@ function _updateReuniaoInterno() {
     document.getElementById("card_proc_andamento").textContent = rowsParaContagem.filter(d => STATUS_FISCAL.includes(stDe(d))).length;
     document.getElementById("card_proc_aprovados").textContent = rowsParaContagem.filter(d => stDe(d) === "ANÁLISE FISCAL").length;
     document.getElementById("card_proc_dias").textContent = rowsParaContagem.filter(d => stDe(d) === "DEVOLVIDO P/ REANÁLISE FISCAL").length;
+    const btnTrtVencido = document.getElementById("proc-strip-trt-vencido");
+    if (btnTrtVencido) {
+        const nVenc = window.GecopeTratativas && GecopeTratativas.disponivel
+            ? rowsParaContagem.filter(d => GecopeTratativas.ehVencido(d.id)).length : 0;
+        document.getElementById("card_proc_trt_vencido").textContent = nVenc;
+        // Some quando não há nenhum (e o atalho não está ligado), para não poluir a faixa.
+        btnTrtVencido.hidden = nVenc === 0 && !_trtSoVencidos;
+    }
     atualizarEstadoFiltrosProcessos();
 
     const btnExport = document.getElementById("btn-reuniao-export");
@@ -5033,7 +5046,7 @@ function _updateReuniaoInterno() {
     window.currentVisibleRows = rows; // Armazena globalmente para exportação
 
     const columns = [
-        { title: "Ações", width: "50px", key: null, align: "center" }, { title: "Prior.", width: "80px", key: "prioritario", align: "center" }, { title: "Processo", width: "200px", key: "processo", align: "start" }, { title: "Meta", width: "110px", key: "meta", align: "center" },
+        { title: "Ações", width: "112px", key: null, align: "center" }, { title: "Prior.", width: "80px", key: "prioritario", align: "center" }, { title: "Processo", width: "200px", key: "processo", align: "start" }, { title: "Meta", width: "110px", key: "meta", align: "center" },
         { title: "Status", width: "146px", key: "status", align: "center" }, { title: "Suíte", width: "146px", key: null, align: "center" }, { title: "Analista", width: "100px", key: "analista", align: "center" }, { title: "Abertura", width: "100px", key: "abertura", align: "center" },
         { title: "Contratada", width: "100px", key: "contratada", align: "start" }, { title: "Descrição", width: "auto", key: "descricao", align: "start" }
     ];
@@ -5232,14 +5245,14 @@ function _updateReuniaoInterno() {
         // as duas coincidem hoje, mas quem abre o modal e quem grava são perguntas distintas —
         // ver os comentários das duas em core/auth.js.
         const canEdit = podeVerDetalhes;
-        const btnDetalhes = canEdit ? `<button class="btn btn-sm btn-light border" onclick="abrirDetalhes('${escapeHTML(d.processo)}')" title="Ver detalhes"><i class="bi bi-eye-fill" style="color: var(--sop-blue);"></i></button>` : '';
+        const btnDetalhes = canEdit ? `<button type="button" class="proc-acao-btn" onclick="abrirDetalhes('${escapeHTML(d.processo)}')" title="Ver detalhes" aria-label="Ver detalhes"><i class="bi bi-eye-fill" style="color: var(--sop-blue);"></i></button>` : '';
 
         // Link para o SUITE (NUP apenas números para evitar 404).
         // A ordem importa: `escapeHTML` primeiro transformava ' em &#39;, e o 39 SOBREVIVIA ao
         // replace(/\D/g,''), entrando no meio do NUP e gerando uma URL corrompida. Tirar os
         // não-dígitos já deixa a string segura para interpolar. — 22/09/2026
         const nupLimpo = String(d.processo || '').replace(/\D/g, '');
-        const btnSuite = `<a href="https://suite.ce.gov.br/consultar-processo/${nupLimpo}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-light border" title="Abrir no SUITE"><i class="bi bi-box-arrow-up-right" style="color: var(--sop-green);"></i></a>`;
+        const btnSuite = `<a href="https://suite.ce.gov.br/consultar-processo/${nupLimpo}" target="_blank" rel="noopener noreferrer" class="proc-acao-btn" title="Abrir no SUITE" aria-label="Abrir no SUITE"><i class="bi bi-box-arrow-up-right" style="color: var(--sop-green);"></i></a>`;
 
         // Lógica da Meta
         const metaOnclick = `window.abrirModalMeta('${escapeHTML(d.processo)}', '${mIso}')`;
@@ -5255,10 +5268,7 @@ function _updateReuniaoInterno() {
         groupedHTML.push(`
         <tr style="vertical-align: middle; --bs-table-bg: ${groupRowBgColor};" data-numero="${escapeHTML(d.processo)}" class="tr-processo-row${d.alerta_pre_diligencia ? ' tr-alerta-pre-diligencia' : ''}${apensosAbertos ? ' tem-apensos-abertos' : ''}">
             <td class="text-center">
-                <div class="d-flex flex-column gap-1 align-items-center">
-                    ${btnDetalhes}
-                    ${btnSuite}
-                </div>
+                <div class="proc-acoes">${btnDetalhes}${btnSuite}${window.GecopeTratativas ? GecopeTratativas.botaoHTML(d) : ''}</div>
             </td>
             <td class="text-center"><i class="bi ${isPrioritario(d) ? 'bi-star-fill' : 'bi-star'} proc-star-prioritario" data-proc="${escapeHTML(d.processo)}" style="color: ${isPrioritario(d) ? 'var(--sop-orange)' : 'var(--sop-slate-200)'}; font-size: 1.1rem; cursor: ${uRole === 'admin' ? 'pointer' : 'not-allowed'};" title="${uRole === 'admin' ? (isPrioritario(d) ? 'Remover prioridade' : 'Marcar como prioritário') : 'Você não tem permissão'}"></i></td>
             <td><div class="proc-nup-linha"><span class="proc-nup-num">${escapeHTML(d.processo)}</span>${botaoCopiarProcessoHTML(d)}${botaoFichaObraHTML(d)}${chipApensosHTML}</div><div class="mt-1" style="font-size: 0.76rem; color: var(--sop-slate-700); line-height: 1.4;"><i class="bi bi-person-fill me-1"></i>${escapeHTML(fiscalNome)}${avisoVinculoHTML}</div></td>
@@ -5840,7 +5850,17 @@ const PROC_ATALHOS_TITULO = {
     reanalise: ['Reanálise fiscal', 'bi-calendar-event']
 };
 
+// Atalho "Prazo vencido" da faixa de números: independe do status (liga/desliga sozinho).
+// Ver modules/processos/tratativas.js.
+let _trtSoVencidos = false;
+function alternarFiltroTratativasVencidas() {
+    _trtSoVencidos = !_trtSoVencidos;
+    updateReuniao();
+}
+function limparFiltroTratativasVencidas() { _trtSoVencidos = false; }
+
 function filtrarProcessosPorStatus(chave) {
+    if (chave === 'todos') _trtSoVencidos = false;
     const alvo = PROC_ATALHOS_STATUS[chave];
     const sel = document.getElementById('meetingStatusSelect');
     if (!sel) return;
@@ -5919,7 +5939,7 @@ function atualizarEstadoFiltrosProcessos() {
         });
     }
     document.querySelectorAll('.proc-strip-item').forEach(b => {
-        const on = b.dataset.atalho === ativo;
+        const on = b.dataset.atalho === 'trt-vencido' ? _trtSoVencidos : b.dataset.atalho === ativo;
         b.classList.toggle('active', on);
         b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
@@ -5933,6 +5953,7 @@ function atualizarEstadoFiltrosProcessos() {
     if (prior && prior.value) chips.push(['prior', `Prioritário: ${prior.options[prior.selectedIndex]?.text || prior.value}`]);
     if (!contratante.todas && contratante.opcoes.length) chips.push(['contratante', `Contratante: ${_rotuloMulti(contratante.marcadas)}`]);
     if (!contratada.todas && contratada.opcoes.length) chips.push(['contratada', `Contratada: ${_rotuloMulti(contratada.marcadas)}`]);
+    if (_trtSoVencidos) chips.push(['trt-vencido', 'Prazo da Fiscalização vencido']);
     if (busca) chips.push(['busca', `Busca: “${busca.length > 28 ? busca.slice(0, 28) + '…' : busca}”`]);
     const caixa = el('proc-chips');
     if (caixa) {
@@ -5967,6 +5988,7 @@ function removerFiltroProcessos(chave) {
     else if (chave === 'meta') sel('meetingMetaSelect').value = '';
     else if (chave === 'prior') sel('meetingPrioritarioSelect').value = '';
     else if (chave === 'busca') sel('meetingSearch').value = '';
+    else if (chave === 'trt-vencido') _trtSoVencidos = false;
     updateReuniao();
 }
 

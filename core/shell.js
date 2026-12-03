@@ -487,6 +487,7 @@ function wireEvents() {
         });
         // Com Distrito em "Todos", a lista de fiscais volta a ter todo mundo.
         if (typeof sincronizarFiscaisComDistrito === 'function') sincronizarFiscaisComDistrito();
+        if (typeof limparFiltroTratativasVencidas === 'function') limparFiltroTratativasVencidas();
         currentSort = []; updateReuniao();
     });
 

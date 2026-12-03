@@ -22,6 +22,7 @@
     <link rel="stylesheet" href="style.css">
     <link rel="stylesheet" href="modules/curva-abc/conferencia.css">
     <link rel="stylesheet" href="modules/curva-abc/comparacao.css">
+    <link rel="stylesheet" href="modules/processos/tratativas.css">
 
     <!-- Scripts Críticos e Bibliotecas (Mantidos) -->
     <link rel="preconnect" href="https://qexdnxqmiaarzwwwrcor.supabase.co" crossorigin>
@@ -2216,6 +2217,9 @@
                             </button>
                             <button type="button" class="proc-strip-item" data-atalho="reanalise" aria-pressed="false" onclick="filtrarProcessosPorStatus('reanalise')">
                                 <b id="card_proc_dias">0</b><span>Em reanálise fiscal</span>
+                            </button>
+                            <button type="button" class="proc-strip-item is-trt-vencido" id="proc-strip-trt-vencido" data-atalho="trt-vencido" aria-pressed="false" hidden onclick="alternarFiltroTratativasVencidas()" title="Processos em que a Fiscalização não cumpriu o prazo combinado com a GECOPE (Tratativas)">
+                                <b id="card_proc_trt_vencido">0</b><span>Prazo da Fiscalização vencido</span>
                             </button>
                             <button type="button" class="proc-strip-dist fiscal-no-breakdown" title="Ver a distribuição por fiscal do recorte escolhido" onclick="abrirDistribuicaoFiscalAtual()">
                                 <i class="bi bi-bar-chart-line"></i> Por fiscal
@@ -5261,6 +5265,7 @@
                                                                     <script src="modules/orcamentos/orcamentos.js"></script>
                                                                     <script src="modules/contratos/contratos.js"></script>
                                                                     <script src="modules/atividades/atividades.js"></script>
+                                                                    <script src="modules/processos/tratativas.js"></script>
                                                                     <script src="modules/processos/processos.js"></script>
 
 </body>
