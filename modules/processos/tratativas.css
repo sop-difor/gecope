@@ -58,13 +58,7 @@ body.theme-dark .trt-btn.is-proximo .trt-selo { background: #c26a00; }
 }
 @media (prefers-reduced-motion: reduce) { .trt-btn.is-vencido { animation: none; } }
 
-/* faixa de números: atalho "Prazo vencido" */
-.proc-strip-item.is-trt-vencido b { color: #d42a3c; }
-.proc-strip-item.is-trt-vencido.active { border-color: #d42a3c; box-shadow: inset 0 0 0 1px #d42a3c; background: rgba(212, 42, 60, .06); }
-body:not(.theme-dark) .proc-strip-item.is-trt-vencido.active b,
-body:not(.theme-dark) .proc-strip-item.is-trt-vencido.active span { color: #b3162a; }
-body.theme-dark .proc-strip-item.is-trt-vencido b { color: #ff7b89; }
-body.theme-dark .proc-strip-item.is-trt-vencido.active { border-color: #ff5a6b; box-shadow: inset 0 0 0 1px #ff5a6b; }
+/* faixa de números: atalho "Prazo vencido" (cores em style.css, .proc-strip-item.is-trt-vencido) */
 .proc-strip-item.is-trt-vencido[hidden] { display: none; }
 
 /* ===================== janela: tokens ===================== */
@@ -88,7 +82,8 @@ body.theme-dark .trt-fundo {
 body.trt-aberta { overflow: hidden; }
 
 .trt-janela {
-  width: min(1120px, 100%); max-height: calc(100vh - 32px);
+  /* altura fixa (não encolhe quando há pouco conteúdo); rola por dentro quando há muito */
+  width: min(1320px, 100%); height: min(920px, calc(100vh - 32px)); max-height: calc(100vh - 32px);
   display: flex; flex-direction: column;
   background: var(--t-bg); color: var(--t-txt);
   border: 1px solid var(--t-linha); border-radius: 16px;
@@ -226,6 +221,14 @@ button.trt-chip:hover:not(:disabled) { border-color: var(--c-cor); }
 .trt-det-campo dt { font-size: .66rem; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--t-mut); }
 .trt-det-campo dd { margin: 2px 0 0; font-size: .86rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .trt-det-campo dd i { color: var(--t-mut); }
+/* registro organizado pela IA (ata_estruturada) */
+.trt-ata-aguarde { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: .78rem; font-weight: 700; color: var(--t-mut); }
+.trt-ata-barra { display: flex; justify-content: flex-end; gap: 4px; margin-bottom: 4px; }
+.trt-ata-barra .trt-acao { height: 28px; padding: 0 8px; font-size: .76rem; }
+.trt-ata { font-size: .86rem; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.trt-ata b { font-weight: 700; }
+.trt-ata-item { display: inline-block; position: relative; padding-left: 16px; }
+.trt-ata-item::before { content: '•'; position: absolute; left: 4px; color: var(--t-mut); }
 .trt-det-acoes { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--t-linha); }
 .trt-det-acoes > div { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
@@ -280,7 +283,7 @@ body.theme-dark .trt-campo input, body.theme-dark .trt-campo select, body.theme-
 .trt-form-acoes { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* ===================== janela sem tratativas: compacta, só a mensagem ===================== */
-.trt-janela.is-vazia { width: min(520px, 100%); }
+.trt-janela.is-vazia { width: min(520px, 100%); height: auto; }
 .trt-janela.is-vazia.is-form { width: min(720px, 100%); }
 .trt-janela.is-vazia .trt-corpo { grid-template-columns: 1fr; }
 .trt-janela.is-vazia .trt-lado { display: none; }

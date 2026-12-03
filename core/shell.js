@@ -355,6 +355,8 @@ function showPane(paneId) {
     // protagonismo); só o Início mantém o cabeçalho grande com as fotos. Ver style.css (.cb-*).
     document.body.classList.toggle('modo-compacto', paneId !== 'pane-home');
     document.body.classList.toggle('modo-contratos', paneId === 'pane-contratos');
+    // Abas Em tramitação / Aprovados / Arquivados ficam na trilha, centralizadas (style.css .gc-trilha .proc-tabs).
+    document.body.classList.toggle('modo-processos', paneId === 'pane-reuniao');
     document.body.classList.toggle('modo-embutido', !!modulo);
     if (modulo) {
         const frame = document.getElementById(modulo.frame);

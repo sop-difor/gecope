@@ -342,6 +342,18 @@
                 <span class="gc-trilha-sep" aria-hidden="true">/</span>
                 <h1 class="gc-trilha-atual" id="cb-titulo"></h1>
                 <span class="cb-base-info"><span class="panel-tag-dot"></span><span id="cb-base">Base atualizada em —</span></span>
+                <!-- Abas de página do módulo Processos: centralizadas na trilha (só aparecem com body.modo-processos) -->
+                <div class="proc-tabs" id="process-tab-nav" role="group" aria-label="Processos por situação">
+                    <button type="button" class="proc-tab active" id="btn-tab-ativos"
+                        onclick="switchProcessTab('ativos')">Em tramitação <span class="proc-tab-n" id="n-tab-ativos">0</span></button>
+                    <button type="button" class="proc-tab" id="btn-tab-aprovados"
+                        onclick="switchProcessTab('aprovados')">Aprovados <span class="proc-tab-n" id="n-tab-aprovados">0</span><span
+                            id="badge-alerta-aprovados" class="badge-alerta-aba" style="display:none;"
+                            title=""><i class="bi bi-exclamation-triangle-fill"></i> <span></span></span>
+                    </button>
+                    <button type="button" class="proc-tab" id="btn-tab-arquivados"
+                        onclick="switchProcessTab('arquivados')">Arquivados <span class="proc-tab-n" id="n-tab-arquivados">0</span></button>
+                </div>
             </nav>
 
 
@@ -2172,17 +2184,6 @@
                     <div class="pt-0 pb-4">
                         <div class="gc-page-head">
                             <div class="proc-tabs-row">
-                                <div class="proc-tabs" id="process-tab-nav">
-                                    <button type="button" class="proc-tab active" id="btn-tab-ativos"
-                                        onclick="switchProcessTab('ativos')">Em tramitação <span class="proc-tab-n" id="n-tab-ativos">0</span></button>
-                                    <button type="button" class="proc-tab" id="btn-tab-aprovados"
-                                        onclick="switchProcessTab('aprovados')">Aprovados <span class="proc-tab-n" id="n-tab-aprovados">0</span><span
-                                            id="badge-alerta-aprovados" class="badge-alerta-aba" style="display:none;"
-                                            title=""><i class="bi bi-exclamation-triangle-fill"></i> <span></span></span>
-                                    </button>
-                                    <button type="button" class="proc-tab" id="btn-tab-arquivados"
-                                        onclick="switchProcessTab('arquivados')">Arquivados <span class="proc-tab-n" id="n-tab-arquivados">0</span></button>
-                                </div>
 
                                 <button type="button" id="btn-filtro-alerta-diligencia" class="btn-filtro-alerta"
                                     style="display:none;" onclick="toggleFiltroAlertaDiligencia()">
@@ -2206,20 +2207,20 @@
                         </div>
 
                         <div class="proc-strip" role="group" aria-label="Resumo por situação">
-                            <button type="button" class="proc-strip-item active" data-atalho="todos" aria-pressed="true" onclick="filtrarProcessosPorStatus('todos')">
-                                <b id="card_proc_total">0</b><span>Todos</span>
+                            <button type="button" class="proc-strip-item is-todos active" data-atalho="todos" aria-pressed="true" onclick="filtrarProcessosPorStatus('todos')">
+                                <span class="proc-strip-rot">Todos</span><b id="card_proc_total">0</b>
                             </button>
-                            <button type="button" class="proc-strip-item" data-atalho="fiscal" aria-pressed="false" onclick="filtrarProcessosPorStatus('fiscal')">
-                                <b id="card_proc_andamento">0</b><span>Com o fiscal</span>
+                            <button type="button" class="proc-strip-item is-fiscal" data-atalho="fiscal" aria-pressed="false" onclick="filtrarProcessosPorStatus('fiscal')">
+                                <span class="proc-strip-rot">Fiscalização</span><b id="card_proc_andamento">0</b>
                             </button>
-                            <button type="button" class="proc-strip-item" data-atalho="analise" aria-pressed="false" onclick="filtrarProcessosPorStatus('analise')">
-                                <b id="card_proc_aprovados">0</b><span>Em análise fiscal</span>
+                            <button type="button" class="proc-strip-item is-analise" data-atalho="analise" aria-pressed="false" onclick="filtrarProcessosPorStatus('analise')">
+                                <span class="proc-strip-rot">Análise Fiscal</span><b id="card_proc_aprovados">0</b>
                             </button>
-                            <button type="button" class="proc-strip-item" data-atalho="reanalise" aria-pressed="false" onclick="filtrarProcessosPorStatus('reanalise')">
-                                <b id="card_proc_dias">0</b><span>Em reanálise fiscal</span>
+                            <button type="button" class="proc-strip-item is-reanalise" data-atalho="reanalise" aria-pressed="false" onclick="filtrarProcessosPorStatus('reanalise')">
+                                <span class="proc-strip-rot">Reanálise Fiscal</span><b id="card_proc_dias">0</b>
                             </button>
                             <button type="button" class="proc-strip-item is-trt-vencido" id="proc-strip-trt-vencido" data-atalho="trt-vencido" aria-pressed="false" hidden onclick="alternarFiltroTratativasVencidas()" title="Processos em que a Fiscalização não cumpriu o prazo combinado com a GECOPE (Tratativas)">
-                                <b id="card_proc_trt_vencido">0</b><span>Prazo da Fiscalização vencido</span>
+                                <span class="proc-strip-rot">Prazo da Fiscalização vencido</span><b id="card_proc_trt_vencido">0</b>
                             </button>
                             <button type="button" class="proc-strip-dist fiscal-no-breakdown" title="Ver a distribuição por fiscal do recorte escolhido" onclick="abrirDistribuicaoFiscalAtual()">
                                 <i class="bi bi-bar-chart-line"></i> Por fiscal

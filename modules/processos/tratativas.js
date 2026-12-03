@@ -46,7 +46,8 @@
     let carregando = null;
 
     // Estado da janela aberta
-    const J = { pid: null, itens: [], abertos: new Set(), ano: 0, mes: 0, dia: null, filtro: null, modo: 'lista', form: null, seq: 0, focoAntes: null };
+    // original: ids cujas atas estruturadas estão mostrando o texto digitado
+    const J = { pid: null, itens: [], abertos: new Set(), original: new Set(), organizando: new Set(), ano: 0, mes: 0, dia: null, filtro: null, modo: 'lista', form: null, seq: 0, focoAntes: null };
 
     // ---------------------------------------------------------------- utilidades
     const esc = (s) => (typeof escapeHTML === 'function'
@@ -494,16 +495,98 @@
             acoes = `<div class="trt-det-acoes"><div>${esq.join('')}</div><div>${dir.join('')}</div></div>`;
         }
 
-        return `<div class="trt-det">
-            ${compromisso}
-            <dl class="trt-det-dl">
+        const temAta = !!(t.ata_estruturada && String(t.ata_estruturada).trim());
+        const verOriginal = temAta && J.original.has(t.id);
+        const camposDigitados = `<dl class="trt-det-dl">
                 ${campo('Conversado', esc(t.relato))}
                 ${t.definido ? campo('Ficou definido', esc(t.definido)) : ''}
                 ${t.participantes ? campo('Participantes', esc(t.participantes)) : ''}
                 ${campo('Registro', `<i class="bi ${icoMeio}"></i> ${esc(meio)} em ${fmt(t.data_contato)}, por ${esc(autor)}`)}
-            </dl>
+            </dl>`;
+        const texto = temAta ? `
+            <div class="trt-ata-barra">
+                <button type="button" class="trt-acao is-texto" data-acao="ver-original" data-id="${t.id}">
+                    <i class="bi ${verOriginal ? 'bi-stars' : 'bi-file-text'}"></i> ${verOriginal ? 'Ver registro organizado' : 'Ver texto original'}</button>
+                ${verOriginal ? '' : `<button type="button" class="trt-acao is-texto" data-acao="copiar-ata" data-id="${t.id}" title="Copiar no formato do WhatsApp"><i class="bi bi-clipboard"></i> Copiar</button>`}
+            </div>
+            ${verOriginal ? camposDigitados : `<div class="trt-ata">${ataHTML(t.ata_estruturada)}</div>`}` : camposDigitados;
+
+        const aguarde = J.organizando.has(t.id)
+            ? '<div class="trt-ata-aguarde"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Organizando o texto…</div>' : '';
+
+        return `<div class="trt-det">
+            ${compromisso}
+            ${aguarde}
+            ${texto}
             ${acoes}
         </div>`;
+    }
+
+    // Texto da IA (estilo WhatsApp) -> HTML: *negrito* e tópicos "- ". Escapa antes de formatar.
+    // A IA às vezes usa o negrito do Markdown (**x**); o padrão aqui é o do WhatsApp (*x*).
+    const normalizarAta = txt => String(txt || '').replace(/\*\*([^*\n]+?)\*\*/g, '*$1*').replace(/\*{2,}/g, '*');
+
+    function ataHTML(txt) {
+        return normalizarAta(txt).split('\n').map(linha => {
+            let h = esc(linha).replace(/\*([^*\n]+)\*/g, '<b>$1</b>');
+            if (/^\s*[-•]\s+/.test(linha)) h = `<span class="trt-ata-item">${h.replace(/^\s*[-•]\s+/, '')}</span>`;
+            return h;
+        }).join('\n');
+    }
+
+    // ---------------------------------------------------------------- texto estruturado (IA)
+    // Depois de salvar: pede o texto organizado e grava em ata_estruturada. Enquanto isso o
+    // card mostra "Organizando o texto…". Falha não desfaz nada: fica o texto digitado.
+    async function organizarEmSegundoPlano(id, v, autor) {
+        J.organizando.add(id);
+        J.abertos.add(id);
+        if (J.modo === 'lista') renderPrincipal();
+        const r = await estruturarTexto(v, autor);
+        let falha = r.erro;
+        if (r.ata) {
+            const { error } = await sbClient.from('processo_tratativas').update({ ata_estruturada: r.ata }).eq('id', id);
+            if (error) falha = /ata_estruturada/i.test(error.message || '')
+                ? 'a coluna ata_estruturada ainda não existe no banco (rode sql/add_tratativas_ata_estruturada.sql)'
+                : error.message;
+        }
+        J.organizando.delete(id);
+        if (falha) {
+            console.warn('[Tratativas] texto não organizado:', falha);
+            if (window.Swal) Swal.fire({ toast: true, position: 'top-end', timer: 8000, showConfirmButton: false, icon: 'warning',
+                title: 'Tratativa salva, mas o texto não foi organizado', text: falha });
+        }
+        if (J.pid) { await recarregarItens(); if (J.modo === 'lista') renderPrincipal(); }
+    }
+
+    // Chama a Edge Function estruturar-tratativa. Nunca lança: devolve { ata } ou { erro }.
+    async function estruturarTexto(v, autor) {
+        try {
+            const { data: { session } } = await sbClient.auth.getSession();
+            if (!session || !window.SUPABASE_URL) return { erro: 'sessão não encontrada' };
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 90000);
+            const resp = await fetch(`${window.SUPABASE_URL}/functions/v1/estruturar-tratativa`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'apikey': window.SUPABASE_KEY,
+                    'Authorization': `Bearer ${session.access_token}`
+                },
+                body: JSON.stringify({
+                    data_contato: v.data_contato, meio: v.meio, participantes: v.participantes || '',
+                    relato: v.relato, definido: v.definido || '', autor: autor || '',
+                    compromisso: v.compromisso_tipo ? { tipo: v.compromisso_tipo, prazo: v.compromisso_prazo, descricao: v.compromisso_descricao || '' } : null
+                }),
+                signal: ctrl.signal
+            }).finally(() => clearTimeout(timer));
+            const r = await resp.json().catch(() => null);
+            if (r && r.ok && r.ata) return { ata: String(r.ata) };
+            if (resp.status === 404) return { erro: 'a função estruturar-tratativa não está publicada no Supabase' };
+            return { erro: (r && (r.detalhe || r.erro || r.message || r.msg)) || `HTTP ${resp.status}` };
+        } catch (e) {
+            const tempo = e && e.name === 'AbortError';
+            return { erro: tempo ? 'a IA demorou demais para responder' : 'não foi possível chamar a função estruturar-tratativa (não publicada ou sem conexão)' };
+        }
     }
 
     // ---------------------------------------------------------------- formulário
@@ -613,26 +696,51 @@
         }
 
         const btn = document.getElementById('trtSalvar');
+        const rotuloBtn = btn.innerHTML;
         btn.disabled = true;
         msg.textContent = '';
         const d = processoDe(J.pid);
+        const orig = F.modo === 'corrigir' ? (J.itens.find(x => x.id === F.id) || {}) : {};
+
+        // Texto estruturado pela IA: organizado DEPOIS de salvar, em segundo plano (a IA pode
+        // levar vários segundos e não deve segurar o registro). Na correção, só refaz se algo do
+        // texto mudou — e, nesse caso, apaga o texto organizado antigo, que ficou desatualizado.
+        const textoIgual = F.modo === 'corrigir' && orig.ata_estruturada
+            && ['data_contato', 'meio', 'participantes', 'relato', 'definido', 'compromisso_tipo', 'compromisso_prazo', 'compromisso_descricao']
+                .every(k => (orig[k] || null) === (v[k] || null));
+        if (F.modo === 'corrigir' && !textoIgual && orig.ata_estruturada) v.ata_estruturada = null;
+
+        const gravar = async () => {
+            if (F.modo === 'corrigir') return sbClient.from('processo_tratativas').update(v).eq('id', F.id).select('id').single();
+            return sbClient.from('processo_tratativas').insert(v).select('id').single();
+        };
         let error;
         if (F.modo === 'corrigir') {
-            const orig = J.itens.find(x => x.id === F.id) || {};
             if (comp && !orig.compromisso_tipo) v.compromisso_situacao = 'pendente';
             if (!comp) Object.assign(v, { compromisso_situacao: null, cumprido_em: null, cumprido_por: null });
-            ({ error } = await sbClient.from('processo_tratativas').update(v).eq('id', F.id));
         } else {
             v.processo_id = J.pid;
             v.autor_email = meuEmail();
             v.autor_nome = (sessionStorage.getItem('sop_user_name') || '').trim() || null;
             if (comp) v.compromisso_situacao = 'pendente';
             if (F.repactua) v.repactua_id = F.repactua.id;
-            ({ error } = await sbClient.from('processo_tratativas').insert(v));
+        }
+        let data;
+        ({ data, error } = await gravar());
+        // Coluna ainda não criada no banco (sql/add_tratativas_ata_estruturada.sql): salva sem ela.
+        if (error && 'ata_estruturada' in v && /ata_estruturada/i.test(error.message || '')) {
+            delete v.ata_estruturada;
+            ({ data, error } = await gravar());
         }
         if (error) {
             btn.disabled = false;
+            btn.innerHTML = rotuloBtn;
             return erro('Não foi possível salvar: ' + error.message);
+        }
+        const idSalvo = (data && data.id) || F.id;
+        if (idSalvo && !textoIgual) {
+            const autor = F.modo === 'corrigir' ? (orig.autor_nome || orig.autor_email) : (v.autor_nome || meuEmail());
+            organizarEmSegundoPlano(idSalvo, Object.assign({}, v), autor);
         }
         atividade(F.modo === 'corrigir' ? 'Usuário corrigiu uma tratativa com a Fiscalização'
             : F.modo === 'repactuar' ? `Usuário repactuou com a Fiscalização o prazo de ${fmt(F.repactua.compromisso_prazo)} para ${fmt(v.compromisso_prazo)}`
@@ -717,6 +825,19 @@
                 const cab = document.querySelector(`.trt-card-cab[data-id="${id}"]`);
                 // devolve o foco só para quem abriu pelo teclado (clique de mouse tem detail > 0)
                 if (cab && ev.detail === 0) cab.focus();
+                break;
+            }
+            case 'ver-original': {
+                const id = alvo.dataset.id;
+                if (J.original.has(id)) J.original.delete(id); else J.original.add(id);
+                renderPrincipal(); break;
+            }
+            case 'copiar-ata': {
+                if (!t || !t.ata_estruturada) break;
+                try {
+                    await navigator.clipboard.writeText(normalizarAta(t.ata_estruturada));
+                    alvo.innerHTML = '<i class="bi bi-check-lg"></i> Copiado';
+                } catch (e) { alvo.innerHTML = '<i class="bi bi-x-lg"></i> Não foi possível copiar'; }
                 break;
             }
             case 'limpar-dia': J.dia = null; render(); break;
