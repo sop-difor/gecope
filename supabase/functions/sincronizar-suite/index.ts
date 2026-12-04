@@ -15,6 +15,11 @@
 // `arquivado_check_em`) só para detectar se voltaram a tramitar no SUITE. Quando isso
 // acontece, o status volta ao valor salvo em `status_pre_arquivamento`.
 //
+// ARQUIVAMENTO MANUAL (04/12/2026 — sql/add_arquivamento_manual.sql): processo arquivado pela
+// GECOPE na tela (`arquivado_manual = true`, marcado por gatilho) NUNCA é desarquivado aqui,
+// mesmo que no SUITE continue tramitando: é decisão da equipe. A rechecagem diária continua
+// atualizando sigla, data de chegada e histórico. Só o arquivado pelo SUITE é reativado.
+//
 // -> 1 invocação de Edge Function por rodada (as consultas ao SUITE são fetch de saída = egress).
 //
 // REVISÃO 14/10/2026 (Log Ingestion alto): o hash `chave_evento` incluía `permanency` (tempo
@@ -496,7 +501,7 @@ serve(async (req) => {
   } = await supabase
     .from("processos")
     .select(
-      "id, processo, status, suite, analista, created_at, suite_data_chegada, status_pre_arquivamento, arquivado_check_em, apensado_a",
+      "id, processo, status, suite, analista, created_at, suite_data_chegada, status_pre_arquivamento, arquivado_check_em, arquivado_manual, apensado_a",
     )
 
   if (error) {
@@ -698,9 +703,11 @@ serve(async (req) => {
         patch.arquivado_check_em =
           new Date().toISOString()
 
+        // Arquivado pela GECOPE (decisão da equipe): não desarquiva.
         if (
           siglaSuite !== "ARQUIVADO" &&
-          !ehApenso
+          !ehApenso &&
+          !p.arquivado_manual
         ) {
           // Desarquivado no SUITE.
           patch.status =
