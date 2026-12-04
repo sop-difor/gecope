@@ -514,6 +514,11 @@ function adPubDate(a){ return a.data_publicacao||a.data_assinatura||''; }
 // descrição textual do aditivo (observacao), com quebras/espaços colapsados — linha
 // de apoio nas tabelas de aditivo. Vazio => a linha não é renderizada.
 function adObs(a){ return String(a.observacao||'').replace(/\s+/g,' ').trim(); }
+// "Reajuste de Preço" (realinhamento) e "Reajuste de Medição" também chegam em aditivos_contrato com valor, mas NÃO são
+// aditivo de valor: não são acréscimo, não contam no limite de 25% do art. 125 e o SIGSOP os lança em total_realinhado /
+// total_reajuste da obra (usuário, 2026-12-04, obra 06132025SEDUC01). Mesma separação do módulo Processos
+// (buscarAditivosDoContrato filtra tipo_aditivo "Valor%").
+function ehAditivoReajuste(a){ return /^reajuste/i.test(String(a&&a.tipo_aditivo||'').trim()); }
 // a linha .{pfx}-obs opcional embaixo de cada linha das tabelas de aditivo (valor e
 // prazo compartilham a marcação, só muda o prefixo da classe). escHtml: texto do banco.
 function adObsRow(a,pfx){ const o=adObs(a); return o?`<div class="${pfx}-obs">${escHtml(o)}</div>`:''; }
@@ -817,7 +822,7 @@ async function loadData(){
       // aditivos do contrato quando é obra ÚNICA e o campo veio 0 mas o contrato tem
       // aditivo de valor (defasagem do SIGSOP) — os aditivos_contrato não separam por obra.
       if(o.nObras===1 && !num(r.total_aditivo) && o.aditivos.length)
-        o.aditivo=o.aditivos.reduce((s,a)=>s+num(a.valor_repercussao),0);
+        o.aditivo=o.aditivos.filter(a=>!ehAditivoReajuste(a)).reduce((s,a)=>s+num(a.valor_repercussao),0);
       // buckets de filtro que dependem de dado só conhecido aqui (Etapa C)
       const _g=grpById(gidOf(cod)); o.distrito=_g?_g.nome:null;
       // filtro "Medição (% executado)" — NÍVEL OBRA (Σ das medições da obra ÷ valor da
@@ -3814,7 +3819,8 @@ function adCompute(o,raw){
   const hasPrazo=a=>!!(num(a.execucao_aprovado)||num(a.prazo_aprovado));
   return {
     orig,
-    valorList:list.filter(hasValor),
+    valorList:list.filter(a=>hasValor(a)&&!ehAditivoReajuste(a)),
+    reajList:list.filter(a=>hasValor(a)&&ehAditivoReajuste(a)),
     prazoList:list.filter(hasPrazo),
     outrosList:list.filter(a=>!hasValor(a)&&!hasPrazo(a)),
   };
@@ -3825,8 +3831,8 @@ function adCompute(o,raw){
 // acréscimo/supressão/repercussão são as mesmas de antes; o limite é Σ acréscimo ÷ valor_original
 // contra a constante legal de 25% (não é dado novo).
 function buildAdValorPane(o,raw){
-  const {valorList,outrosList,orig}=adCompute(o,raw);
-  if(!valorList.length && !outrosList.length)
+  const {valorList,reajList,outrosList,orig}=adCompute(o,raw);
+  if(!valorList.length && !reajList.length && !outrosList.length)
     return `<div class="msec">Aditivos de valor</div><div class="empty">Nenhum aditivo de valor registrado para este contrato.</div>`;
 
   const pctS=v=>orig?fmtPct1(v/orig*100)+'%':'—';
@@ -3868,6 +3874,27 @@ function buildAdValorPane(o,raw){
         <div class="fc-tr h"><div>Nº</div><div>Processo (NUP)</div><div>Publicação</div><div class="r">Acréscimo</div><div class="r">Supressão</div><div class="r">Repercussão</div></div>
         ${trows}${total}
       </div></div>${limite}`;
+  }
+
+  // Reajustes formalizados por termo aditivo: tabela própria, sem acréscimo/supressão nem limite de 25%.
+  if(reajList.length){
+    const tot=reajList.reduce((s,a)=>s+(num(a.valor_repercussao)||num(a.valor_aprovado)),0);
+    const rrows=reajList.map(a=>{
+      const v=num(a.valor_repercussao)||num(a.valor_aprovado);
+      return `<div class="fc-tr">
+        <div class="fc-num">${fmtVal(a.nr_aditivo)}</div>
+        <div class="fc-n">${fmtVal(a.nr_protocolo)}</div>
+        <div class="fc-n">${fmtDateBR(adPubDate(a))}</div>
+        <div>${fmtVal(a.tipo_aditivo)}</div>
+        <div class="r"><span>${signedBRL(v)}</span><span class="fc-pc">${v<0?'−':'+'}${pctS(Math.abs(v))}</span></div>
+        ${adObsRow(a,'fc')}</div>`;
+    }).join('');
+    const rtot=reajList.length>1?`<div class="fc-tr t"><div class="fc-tl">Total dos ${NUM.format(reajList.length)} reajustes</div><div class="r"><span>${signedBRL(tot)}</span></div></div>`:'';
+    out+=`<h4 class="fc-sh">Reajustes formalizados por aditivo</h4><div class="fc-hnote">Realinhamento de preço não é acréscimo: não entra no limite de 25% e aparece em "Total realinhado" (ou "Reajuste") nos Valores da obra.</div>
+      <div class="fc-tab"><div class="fc-tg fc-adr">
+        <div class="fc-tr h"><div>Nº</div><div>Processo (NUP)</div><div>Publicação</div><div>Tipo</div><div class="r">Valor</div></div>
+        ${rrows}${rtot}
+      </div></div>`;
   }
 
   if(outrosList.length){
@@ -4107,7 +4134,7 @@ function buildFichaPane(o,raw){
   const aditRows=o.aditivos||[];
   const origC=num(o.valorOriginalContrato)||orig;        // valor original do CONTRATO (todas as obras)
   // art. 125 da Lei 14.133/2021: acréscimo BRUTO ÷ valor original DO CONTRATO (limite legal é do contrato)
-  const pctAcr=origC?aditRows.reduce((s,a)=>s+num(a.valor_aprovado),0)/origC*100:0;
+  const pctAcr=origC?aditRows.filter(a=>!ehAditivoReajuste(a)).reduce((s,a)=>s+num(a.valor_aprovado),0)/origC*100:0;
   const med=medObraStats(o);                             // medição NO NÍVEL DA OBRA
   const medTot=med.total, medPct=med.pct, saldo=med.saldo;
   const pctAdit=orig?adit/orig*100:0;
@@ -4121,7 +4148,7 @@ function buildFichaPane(o,raw){
   const encerrada=o.stBucket==='ok';
   const paral=o.stBucket==='stop'?num(raw.dias_paralisado):0;
   const com=(o.comissao&&o.comissao.length)?o.comissao:[];
-  const {valorList,prazoList,outrosList}=adCompute(o,raw);
+  const {valorList,reajList,prazoList,outrosList}=adCompute(o,raw);
 
   const cel=(l,v,cls)=>`<div class="fc-c${cls?' '+cls:''}"><div class="fc-l">${l}</div><div class="fc-v">${v}</div></div>`;
   const lin=(l,v,cls)=>`<div class="fc-r${cls?' '+cls:''}"><dt>${l}</dt><dd>${v}</dd></div>`;
@@ -4174,7 +4201,7 @@ function buildFichaPane(o,raw){
   const fimTxt=fmtDateBR(raw.data_fim_previsto)+((cExec&&!encerrada)?`<span class="fc-sub" style="color:${statusTextColor(cExec.color)}">${escHtml(cExec.daysTxt)}</span>`:'');
   const reaj=num(raw.total_reajuste), realin=num(raw.total_realinhado);
   const toggleBtn=(id,txt)=>`<button type="button" class="adToggle fc-more" data-target="${id}" aria-expanded="false" aria-controls="${id}"><span>${txt}</span> <span class="adToggle-car">&#9662;</span></button>`;
-  const temAdValor=valorList.length||outrosList.length;
+  const temAdValor=valorList.length||reajList.length||outrosList.length;
   // tooltip do "Total aditivo": o detalhe que o número resume (acréscimo, supressão, repercussão líquida e
   // % sobre o valor original). Mesmo botão "i" (.kpi-info → mostraRpTip) dos cartões do painel. Os
   // aditivos_contrato são do CONTRATO, então em contrato multi-obra o tooltip diz isso.
@@ -4227,10 +4254,15 @@ function buildFichaPane(o,raw){
     if(Math.abs(repForm-aditBase)>=0.01)
       notaValores+=`<p class="fc-vnota">Os aditivos de valor formalizados somam ${signedBRL(repForm)}; o SIGSOP ainda registra ${signedBRL(aditBase)} nesta obra.</p>`;
   }
+  // Fontes da mesma obra (usuário, 2026-12-04: o parágrafo corrido era difícil de ler): um quadrinho alinhado — uma linha
+  // por fonte (nome curto da fonte, código, valor atual), a desta ficha primeiro e marcada, e o total da obra no pé.
   if(fontes.length){
-    notaValores+=`<p class="fc-vnota">Esta obra tem ${NUM.format(fontes.length+1)} fontes de recurso: `
-      +[o,...fontes].map(x=>`${escHtml(x.codigo_obra)} (${escHtml((x.raw&&x.raw.fonte_recurso)||'fonte não informada')}) ${BRL2.format(num(x.raw&&x.raw.valor_atual))}`).join('; ')
-      +`. Total da obra: <b>${BRL2.format(totalFontes)}</b>.</p>`;
+    const nomeFonte=x=>String((x.raw&&x.raw.fonte_recurso)||'Fonte não informada').replace(/^recursos\s+d[eoa]s?\s+/i,'');
+    const linhaFonte=(x,atual)=>`<div class="fc-fontes-l${atual?' is-atual':''}"><span class="fc-fontes-n"><b>${escHtml(nomeFonte(x))}</b>`
+      +`<i>${escHtml(x.codigo_obra)}${atual?' · esta ficha':''}</i></span><span class="fc-fontes-v">${BRL2.format(num(x.raw&&x.raw.valor_atual))}</span></div>`;
+    notaValores+=`<div class="fc-fontes"><div class="fc-fontes-t">Obra dividida em ${NUM.format(fontes.length+1)} fontes de recurso</div>`
+      +linhaFonte(o,true)+fontes.map(x=>linhaFonte(x,false)).join('')
+      +`<div class="fc-fontes-l fc-fontes-tot"><span class="fc-fontes-n"><b>Total da obra</b></span><span class="fc-fontes-v">${BRL2.format(totalFontes)}</span></div></div>`;
   }
   const bValores=fcSec('Valores','valores',`<dl class="fc-list fc-ledger">
       ${lin('Valor original',BRL2.format(orig))}
@@ -4240,7 +4272,7 @@ function buildFichaPane(o,raw){
       ${lin(multiObra?'Valor atual da obra':'Valor atual',BRL2.format(atualObra),'tot')}
       ${pi&&Math.abs(pi-atualObra)>=0.01?lin('Valor PI',BRL2.format(pi),'sub'):''}
       ${multiObra?lin('Valor atual do contrato',BRL2.format(num(raw.valor_atual_contrato)),'sub'):''}
-    </dl>${notaValores}${temAdValor?toggleBtn('mFcAdValor',`Aditivos de valor (${NUM.format(valorList.length+outrosList.length)})`):''}`,'fc-col');
+    </dl>${notaValores}${temAdValor?toggleBtn('mFcAdValor',(valorList.length||outrosList.length?'Aditivos de valor':'Reajustes por aditivo')+` (${NUM.format(valorList.length+reajList.length+outrosList.length)})`):''}`,'fc-col');
   const painelAd=(id,html)=>`<div id="${id}" class="fc-ad" hidden>${html}</div>`;
   const bTri=`<div class="fc-tri">${bObra}${bPrazos}${bValores}</div>`
     +(prazoList.length?painelAd('mFcAdPrazo',buildAdPrazoPane(o,raw)):'')
@@ -5166,7 +5198,9 @@ function voltaParaProcesso(){
 }
 // destaca (e foca o botão de ficha de) um processo da janela que acabou de ser reaberta
 function realcaProcessoNaJanela(modal,pid){
-  const linha=modal.querySelector('[data-pid="'+pid+'"]'); if(!linha) return;
+  // o mesmo processo pode estar em mais de um cartão (Processos/Despachos e Obras): fica a linha que está à vista
+  const linhas=[...modal.querySelectorAll('[data-pid="'+pid+'"]')];
+  const linha=linhas.find(l=>l.offsetParent!==null)||linhas[0]; if(!linha) return;
   const mr=modal.getBoundingClientRect(), lr=linha.getBoundingClientRect();
   if(lr.top<mr.top+60||lr.bottom>mr.bottom-20) linha.scrollIntoView({block:'center'});
   linha.classList.add('proc-volta');
@@ -6066,7 +6100,7 @@ function abreModalFiscal(mat,voltarGid){
   // Sem "processos" (usuário, 2026-10-13): o cartão Processos, logo abaixo, já mostra esse total.
   const nums=numerosLinhaHtml([
     {b:NUM.format(a.desp),rot:pl(a.desp,'despacho','despachos'),card:'ddDesp'},
-    {b:NUM.format(f.obras),rot:pl(f.obras,'obra','obras')},
+    {b:NUM.format(f.obras),rot:pl(f.obras,'obra','obras'),card:'ddObrasF'},
     {b:f.valorObrasNoPeriodo>0?brlCompacto(f.valorObrasNoPeriodo):'—',rot:'em obras'}]);
   const topo=`<div class="dsh-topo dsh-topo-dd">${heroTempo(media,a.nTempo,geral.media,gDist?'da média do distrito':'da média geral',{tip:tipHero,nums})}`
     +(gDist
@@ -6133,7 +6167,24 @@ function abreModalFiscal(mat,voltarGid){
     : '';
   const cardDesp=ddCard('ddDesp','Despachos',{t:'Processos que este fiscal despachou, conforme o período escolhido.',chip:perTxt.charAt(0).toUpperCase()+perTxt.slice(1)},
     media!=null?'Tempo médio no setor de '+escHtml(fmtDiasMedia(media)):'Sem tempo médio medido no período',despOrd.length,despOrd.length===1?'despacho':'despachos',corpoDesp);
-  const obrasProcessos=cardFila+cardDesp+notaDist;
+  // Cartão Obras (usuário, 2026-12-04: "vejo 2 obras, R$ 19,2 mi, mas não consigo ver quais"): as mesmas obras que o
+  // número da linha conta (f.obrasList, do maior valor para o menor), com os processos do fiscal em cada uma e o valor.
+  const linhaObra=p=>{
+    const ps=f.procsPorObra.get(p.codigo_obra)||[];
+    const loc=[p.municipioTxt,p.codigo_obra?'Obra '+p.codigo_obra:''].filter(Boolean).join(' · ');
+    return '<div class="cf-row desp cf-obra" data-pid="'+escHtml(String(p.id))+'"><div class="pp-main"><div class="cf-obra-t">'+escHtml(p.objeto&&p.objeto!=='—'?p.objeto:(p.codigo_obra||'Obra'))+'</div>'
+      // botão da ficha junto da identificação da obra (no título, ficava solto no fim da linha quando o nome é longo)
+      +'<div class="cf-obra-loc"><span>'+escHtml(loc||'Obra sem código')+'</span>'+fichaBtn(p)+'</div>'
+      +'<div class="pp-desc cf-obra-procs">'+escHtml(ps.map(x=>x.processo).join(' · '))+'</div></div>'
+      +celula('Processos',NUM.format(ps.length),'')
+      +celula('Valor',p.valorObra!=null?escHtml(brlCompacto(p.valorObra)):'—',p.valorObra!=null?'':'sem valor')+'</div>';
+  };
+  const corpoObras=f.obrasList.length
+    ? '<div class="cf-cols desp obras" aria-hidden="true"><span>Obra</span><span>Processos</span><span>Valor</span></div>'+corpoGrupo(f.obrasList,linhaObra)
+    : '<div class="empty">'+escHtml('Nenhuma obra com processo deste fiscal — '+perTxt+'.')+'</div>';
+  const cardObras=ddCard('ddObrasF','Obras',{t:'Obras com processo deste fiscal em tramitação hoje ou despachado no período escolhido, da de maior valor para a de menor.'+(f.obras>f.obrasComValor?' Valor conhecido em '+NUM.format(f.obrasComValor)+' de '+NUM.format(f.obras)+' obras.':''),chip:perTxt.charAt(0).toUpperCase()+perTxt.slice(1)},
+    f.valorObrasNoPeriodo>0?escHtml(brlCompacto(f.valorObrasNoPeriodo))+' em obras':'Valor das obras não informado',f.obras,f.obras===1?'obra':'obras',corpoObras);
+  const obrasProcessos=cardFila+cardDesp+cardObras+notaDist;
   const acoes=voltarGid
     ? `<button type="button" class="m-locate" id="modalVoltar" title="Voltar para o distrito">${RS_ICO.voltar}<span>Voltar</span></button>`
     : `<button class="mx" id="modalX" aria-label="Fechar">✕</button>`;
