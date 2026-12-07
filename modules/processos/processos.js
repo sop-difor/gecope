@@ -5196,8 +5196,10 @@ function _updateReuniaoInterno() {
             const dica = o ? (o.dir === 'asc' ? 'Crescente. Clique para decrescente.' : 'Decrescente. Clique para tirar.') : 'Clique para ordenar';
             return `<button type="button" class="pmesa-ord${o ? ' is-ativa' : ''}" onclick="changeSort('${k}')" aria-pressed="${!!o}" title="${dica}">${rot}${seta}</button>`;
         }).join('');
+        const dicaCombinar = currentSort.length === 1
+            ? `<span class="pmesa-ord-padrao">Clique em outro critério para combinar</span>` : '';
         const fim = currentSort.length
-            ? `<button type="button" class="pmesa-ord-limpar" onclick="limparOrdenacaoProcessos()"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Ordem padrão</button>`
+            ? `${dicaCombinar}<button type="button" class="pmesa-ord-limpar" onclick="limparOrdenacaoProcessos()"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Ordem padrão</button>`
             : `<span class="pmesa-ord-padrao">Padrão: por situação e data de abertura</span>`;
         const html = `<span class="pmesa-ord-rot"><i class="bi bi-sort-down" aria-hidden="true"></i> Ordenar</span>${botoes}${fim}`;
         // Só reescreve quando muda: updateReuniao() roda a cada filtro/busca/refresh.
@@ -5297,7 +5299,11 @@ function _updateReuniaoInterno() {
     };
     // Recolher só faz sentido quando há outros grupos à vista: se a lista inteira é fiscal
     // (sub-aba Fiscalização / Análise Fiscal / filtro de status), os grupos já vêm abertos.
-    const haGrupoNaoRecolhivel = rows.some(d => !GRUPOS_STATUS_RECOLHIVEIS.has(formatStatusDisplay(d.status) || "SEM STATUS"));
+    // Com ordenação escolhida pelo usuário, a lista vem toda aberta: nada recolhido e, se o 1º
+    // critério não for Situação, sem barras de grupo (os status se misturam e as barras se repetiam).
+    const ordemPersonalizada = currentSort.length > 0;
+    const agruparPorStatus = !ordemPersonalizada || currentSort[0].col === 'status';
+    const haGrupoNaoRecolhivel = !ordemPersonalizada && rows.some(d => !GRUPOS_STATUS_RECOLHIVEIS.has(formatStatusDisplay(d.status) || "SEM STATUS"));
     // Divisória "Com a Fiscalização": só na ordem padrão, em que os grupos fiscais vêm juntos
     // depois dos da GECOPE (com ordenação personalizada os status se misturam).
     const totalFiscal = Object.keys(resumoGrupo).reduce((s, g) => s + statusGroupCounts[g], 0);
@@ -5385,7 +5391,7 @@ function _updateReuniaoInterno() {
         </div>`);
             secaoInserida = true;
         }
-        if (statusGroupLabel !== lastStatusGroup) {
+        if (agruparPorStatus && statusGroupLabel !== lastStatusGroup) {
             const accentColor = groupAccentColor[stCls] || "#94a3b8";
             grupoAtualOculto = recolhivel && !buscaAtiva && !_gruposStatusAbertos.has(statusGroupLabel);
             const grupoEsc = escapeHTML(statusGroupLabel);
@@ -6140,7 +6146,24 @@ if (mt.body) mt.body.addEventListener('click', ev => {
     if (String(window.getSelection ? window.getSelection() : '').trim()) return;
     abrirDetalhes(card.getAttribute('data-numero'));
 });
-function recolherMenuFilas() { aplicarMenuFilas(true); }
+function recolherMenuFilas() { aplicarMenuFilas(true); aplicarRecortesFila(false); }
+
+// Recortes de Em tramitação (Todos / Com a GECOPE / Com a Fiscalização / ...): recolhidos por
+// padrão, abrem pela seta ao lado de "Em tramitação" (ou sozinhos quando um recorte está ativo).
+function aplicarRecortesFila(abrir) {
+    const mesa = document.getElementById('proc-mesa');
+    const btn = document.getElementById('btn-expandir-recortes');
+    if (!mesa) return;
+    mesa.classList.toggle('is-recortes-abertos', abrir);
+    if (btn) {
+        btn.setAttribute('aria-expanded', String(abrir));
+        btn.title = abrir ? 'Recolher os recortes' : 'Mostrar os recortes (Com a GECOPE, Com a Fiscalização...)';
+    }
+}
+function alternarRecortesFila() {
+    aplicarRecortesFila(!document.getElementById('proc-mesa')?.classList.contains('is-recortes-abertos'));
+}
+window.alternarRecortesFila = alternarRecortesFila;
 window.recolherMenuFilas = recolherMenuFilas;
 // Limpa a preferência que versões anteriores gravavam (o menu não é mais lembrado).
 try { localStorage.removeItem('gecope.processos.menuRecolhido'); } catch (e) { /* sem localStorage */ }
@@ -6270,6 +6293,8 @@ function atualizarEstadoFiltrosProcessos() {
         });
     }
     atualizarCabecalhoMesa(ativo);
+    // Recorte diferente de "Todos" ativo: mostra os recortes, para o usuário ver onde está.
+    if ((ativo && ativo !== 'todos') || _trtSoVencidos) aplicarRecortesFila(true);
     document.querySelectorAll('.proc-strip-item').forEach(b => {
         const on = b.dataset.atalho === 'trt-vencido' ? _trtSoVencidos : (!_trtSoVencidos && b.dataset.atalho === ativo);
         b.classList.toggle('active', on);

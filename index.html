@@ -2186,11 +2186,18 @@
                                 </button>
                             </div>
                             <nav class="pmesa-nav" id="process-tab-nav" aria-label="Processos por situação">
-                                <button type="button" class="pmesa-fila active" id="btn-tab-ativos" onclick="switchProcessTab('ativos')" title="Em tramitação">
-                                    <i class="bi bi-arrow-repeat" aria-hidden="true"></i><span class="pmesa-fila-rot">Em tramitação</span>
-                                    <span class="proc-tab-n" id="n-tab-ativos">0</span>
-                                </button>
-                                <div class="pmesa-sub proc-strip" role="group" aria-label="Recortes de Em tramitação">
+                                <div class="pmesa-fila-grupo">
+                                    <button type="button" class="pmesa-fila active" id="btn-tab-ativos" onclick="switchProcessTab('ativos')" title="Em tramitação">
+                                        <i class="bi bi-arrow-repeat" aria-hidden="true"></i><span class="pmesa-fila-rot">Em tramitação</span>
+                                        <span class="proc-tab-n" id="n-tab-ativos">0</span>
+                                    </button>
+                                    <!-- Recortes recolhidos por padrão (alternarRecortesFila, processos.js) -->
+                                    <button type="button" class="pmesa-fila-expandir" id="btn-expandir-recortes" onclick="alternarRecortesFila()"
+                                        aria-expanded="false" aria-controls="proc-recortes" title="Mostrar os recortes (Com a GECOPE, Com a Fiscalização...)">
+                                        <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                                    </button>
+                                </div>
+                                <div class="pmesa-sub proc-strip" id="proc-recortes" role="group" aria-label="Recortes de Em tramitação">
                                     <button type="button" class="pmesa-subfila proc-strip-item is-todos active" data-atalho="todos" aria-pressed="true" onclick="abrirFilaProcessos('todos')">
                                         <span class="proc-strip-rot">Todos</span><b id="card_proc_total">0</b>
                                     </button>
