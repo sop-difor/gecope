@@ -337,6 +337,8 @@ function showPane(paneId) {
         }
     }
     if (paneId === 'pane-reuniao') {
+        // Menu de filas sempre recolhido ao entrar na aba (abre só a pedido do usuário).
+        if (typeof recolherMenuFilas === 'function') recolherMenuFilas();
         // Reset filtros estáticos ao abrir a aba para evitar filtros residuais
         try {
             if (window.mt) {

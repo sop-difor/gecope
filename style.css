@@ -3929,6 +3929,31 @@
             border-color: rgba(255, 255, 255, 0.12) !important;
         }
 
+        /* Itens de menu (ex.: Exportar > Excel / PDF): o Bootstrap usa texto escuro e, no
+           hover/foco, fundo claro — no tema escuro o texto sumia no fundo do menu. */
+        body.theme-dark .dropdown-item {
+            color: rgba(255, 255, 255, 0.85) !important;
+            background-color: transparent;
+        }
+        body.theme-dark .dropdown-item i {
+            color: inherit;
+        }
+        body.theme-dark .dropdown-item:hover,
+        body.theme-dark .dropdown-item:focus,
+        body.theme-dark .dropdown-item:focus-visible {
+            background-color: rgba(255, 255, 255, 0.08) !important;
+            color: #ffffff !important;
+        }
+        body.theme-dark .dropdown-item:active,
+        body.theme-dark .dropdown-item.active {
+            background-color: rgba(76, 193, 124, 0.22) !important;
+            color: #ffffff !important;
+        }
+        body.theme-dark .dropdown-item:disabled,
+        body.theme-dark .dropdown-item.disabled {
+            color: rgba(255, 255, 255, 0.35) !important;
+        }
+
         /* Multiselect de FISCAL/STATUS (filtros do Painel de Processos): as
            opções são <div class="multiselect-option"> soltas dentro do
            .dropdown-menu, não .dropdown-item — por isso não herdavam o fix de

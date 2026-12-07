@@ -5302,7 +5302,11 @@ function _updateReuniaoInterno() {
     // depois dos da GECOPE (com ordenação personalizada os status se misturam).
     const totalFiscal = Object.keys(resumoGrupo).reduce((s, g) => s + statusGroupCounts[g], 0);
     const usarSecaoFiscal = haGrupoNaoRecolhivel && currentSort.length === 0 && totalFiscal > 0;
+    // Divisória gêmea "Com a GECOPE", no topo: só quando as duas seções aparecem juntas.
+    const totalGecope = rows.filter(d => ehStatusGecope(d.status)).length;
+    const usarSecaoGecope = usarSecaoFiscal && totalGecope > 0;
     let secaoInserida = false;
+    let secaoGecopeInserida = false;
     let lastStatusGroup = null;
     const groupedHTML = [];
 
@@ -5361,13 +5365,23 @@ function _updateReuniaoInterno() {
         // mantendo a ordenação já aplicada (mesma regra de data de abertura dentro do grupo)
         const statusGroupLabel = formatStatusDisplay(d.status) || "SEM STATUS";
         const recolhivel = haGrupoNaoRecolhivel && GRUPOS_STATUS_RECOLHIVEIS.has(statusGroupLabel);
+        if (usarSecaoGecope && !secaoGecopeInserida && !recolhivel && ehStatusGecope(d.status)) {
+            groupedHTML.push(`
+        <div class="pmesa-secao is-gecope">
+            <i class="bi bi-person-workspace" aria-hidden="true"></i>
+            <span class="pmesa-secao-tit">Com a GECOPE</span>
+            <span class="pmesa-secao-n">${totalGecope}</span>
+            <span class="pmesa-secao-sub">Processos que estão no setor GECOPE</span>
+        </div>`);
+            secaoGecopeInserida = true;
+        }
         if (usarSecaoFiscal && recolhivel && !secaoInserida) {
             groupedHTML.push(`
         <div class="pmesa-secao">
             <i class="bi bi-clipboard-check" aria-hidden="true"></i>
             <span class="pmesa-secao-tit">Com a Fiscalização</span>
             <span class="pmesa-secao-n">${totalFiscal}</span>
-            <span class="pmesa-secao-sub">fora da mesa da GECOPE · clique num grupo para ver os processos</span>
+            <span class="pmesa-secao-sub">Processo que estão com a Fiscalização</span>
         </div>`);
             secaoInserida = true;
         }
@@ -5475,7 +5489,7 @@ function _updateReuniaoInterno() {
 
         const podeMarcar = uRole === 'admin';
         groupedHTML.push(`
-        <article class="pcard tr-processo-row${prior ? ' is-prioritario' : ''}${d.alerta_pre_diligencia ? ' tr-alerta-pre-diligencia' : ''}${apensosAbertos ? ' tem-apensos-abertos' : ''}${grupoAtualOculto ? ' grupo-status-oculto' : ''}" style="--st-cor: ${groupAccentColor[stCls] || '#94a3b8'};" data-numero="${escapeHTML(d.processo)}"${grupoAtualAttr}>
+        <article class="pcard tr-processo-row${prior ? ' is-prioritario' : ''}${d.alerta_pre_diligencia ? ' tr-alerta-pre-diligencia' : ''}${apensosAbertos ? ' tem-apensos-abertos' : ''}${grupoAtualOculto ? ' grupo-status-oculto' : ''}" style="--st-cor: ${groupAccentColor[stCls] || '#94a3b8'};" data-numero="${escapeHTML(d.processo)}"${canEdit ? ' data-detalhes="1"' : ''}${grupoAtualAttr}>
             <div class="pcard-prior">
                 <i class="bi ${prior ? 'bi-star-fill' : 'bi-star'} proc-star-prioritario" data-proc="${escapeHTML(d.processo)}" role="button" style="cursor: ${podeMarcar ? 'pointer' : 'not-allowed'};" title="${podeMarcar ? (prior ? 'Remover prioridade' : 'Marcar como prioritário') : (prior ? 'Prioritário' : 'Você não tem permissão')}"></i>
             </div>
@@ -6096,7 +6110,9 @@ function abrirFilaProcessos(chave) {
 window.abrirFilaProcessos = abrirFilaProcessos;
 
 // Menu de filas recolhível: vira uma coluna estreita só com ícones, dando mais espaço à lista.
-const CHAVE_MENU_FILAS = 'gecope.processos.menuRecolhido';
+// Regra (07/12/2026): ao entrar na aba Processos o menu está SEMPRE recolhido; só abre quando o
+// usuário pede (botão do topo do menu). Por isso a escolha não é lembrada entre visitas —
+// core/shell.js chama recolherMenuFilas() a cada entrada na aba.
 function aplicarMenuFilas(recolhido) {
     const mesa = document.getElementById('proc-mesa');
     const btn = document.getElementById('btn-recolher-filas');
@@ -6110,10 +6126,25 @@ function aplicarMenuFilas(recolhido) {
 function alternarMenuFilas() {
     const recolhido = !document.getElementById('proc-mesa')?.classList.contains('is-menu-recolhido');
     aplicarMenuFilas(recolhido);
-    try { localStorage.setItem(CHAVE_MENU_FILAS, recolhido ? '1' : '0'); } catch (e) { /* modo privado */ }
 }
 window.alternarMenuFilas = alternarMenuFilas;
-try { aplicarMenuFilas(localStorage.getItem(CHAVE_MENU_FILAS) === '1'); } catch (e) { /* sem localStorage */ }
+
+// Clicar em qualquer ponto "livre" do cartão abre "Ver detalhes" (mesmo efeito do botão do olho,
+// que continua lá para teclado e leitor de tela). Só nos cartões de quem pode ver detalhes
+// (data-detalhes). Não dispara ao clicar em controles do cartão (estrela, copiar, ficha, meta,
+// apensos, ações), dentro da lista de apensos, nem quando o usuário acabou de selecionar texto.
+if (mt.body) mt.body.addEventListener('click', ev => {
+    const card = ev.target.closest('.pcard[data-detalhes]');
+    if (!card) return;
+    if (ev.target.closest('button, a, input, select, textarea, label, [role="button"], [onclick], .pcard-apensos')) return;
+    if (String(window.getSelection ? window.getSelection() : '').trim()) return;
+    abrirDetalhes(card.getAttribute('data-numero'));
+});
+function recolherMenuFilas() { aplicarMenuFilas(true); }
+window.recolherMenuFilas = recolherMenuFilas;
+// Limpa a preferência que versões anteriores gravavam (o menu não é mais lembrado).
+try { localStorage.removeItem('gecope.processos.menuRecolhido'); } catch (e) { /* sem localStorage */ }
+recolherMenuFilas();
 
 function limparOrdenacaoProcessos() {
     currentSort.splice(0);   // mesmo array de window.currentSort

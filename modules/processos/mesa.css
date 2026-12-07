@@ -380,6 +380,9 @@ body.theme-dark .pcard-meta .pcard-dado-sub { color: #9ec0f0; }
 .pcard-idade.f4 .pcard-dias { color: var(--pm-f4); }
 
 .pcard-acoes { align-self: center; }
+/* o cartão inteiro abre "Ver detalhes" (processos.js, clique delegado em #meetingTableBody) */
+.pcard[data-detalhes] { cursor: pointer; }
+.pcard[data-detalhes] .pcard-apensos { cursor: default; }
 
 /* apensos dentro do cartão */
 .pcard-apensos { grid-column: 2 / -1; display: flex; flex-direction: column; gap: 4px; margin-top: 6px; padding-top: 10px; border-top: 1px dashed var(--pm-borda); }
@@ -414,6 +417,9 @@ body.theme-dark .pcard-apenso { background: rgba(156, 192, 240, 0.07); }
 body.theme-dark .pmesa-secao-n { background: rgba(255, 255, 255, 0.1); }
 .pmesa-secao-sub { font-size: 0.78rem; color: var(--text-muted); }
 .pmesa-secao + .pgrupo { margin-top: 4px; }
+/* "Com a GECOPE" abre a lista: sem o filete e o espaço de cima da divisória da Fiscalização. */
+.pmesa-secao.is-gecope { margin-top: 0; padding-top: 0; border-top: 0; }
+.pmesa-secao.is-gecope > .bi { color: var(--pm-acao); }
 
 /* barras recolhíveis (Reanálise / Análise fiscal) com cara de linha clicável */
 .pgrupo.is-recolhivel {
