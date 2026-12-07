@@ -367,7 +367,7 @@ async function salvarAlertaRetornoComentario() {
     // O navegador guarda o atributo já DECODIFICADO, então re-escapar antes de procurar
     // fazia a busca falhar em silêncio para qualquer NUP com & < > " ' — e ainda abria
     // espaço para injeção no seletor. `CSS.escape` é o jeito correto. — 22/09/2026
-    const tr = document.querySelector(`tr[data-numero="${CSS.escape(String(processoNup || ''))}"]`);
+    const tr = document.querySelector(`#meetingTableBody [data-numero="${CSS.escape(String(processoNup || ''))}"]`);
     const alertaIcone = tr ? tr.querySelector('.alerta-icone') : null;
     aplicarAlertaPreDiligencia(d, tr, alertaIcone, d.suite_sigla_risco, d.status);
 
@@ -399,7 +399,7 @@ async function varrerRiscoDiligenciaSegundoPlano() {
         if (!candidatos.length) return;
 
         const trPorNumero = new Map();
-        document.querySelectorAll('tr[data-numero]').forEach(tr => {
+        document.querySelectorAll('#meetingTableBody [data-numero]').forEach(tr => {
             trPorNumero.set(tr.getAttribute('data-numero'), tr);
         });
 
@@ -4074,6 +4074,8 @@ function toggleFiltroAlertaDiligencia() {
 
 function switchProcessTab(tab) {
     window.currentProcessesTab = tab;
+    const mesa = document.getElementById('proc-mesa');
+    if (mesa) mesa.dataset.aba = tab;
     // Sai do painel de Tratativas (4ª aba, tratativas-painel.js), se estiver aberto.
     if (window.GecopeTratativasPainel) GecopeTratativasPainel.esconder();
     const tabIds = ['btn-tab-ativos', 'btn-tab-aprovados', 'btn-tab-arquivados'];
@@ -4364,24 +4366,6 @@ function changeSort(columnKey) {
 }
 window.changeSort = changeSort;
 
-function getSortIcon(columnKey) {
-    const sort = currentSort.find(s => s.col === columnKey);
-    const sortIndex = currentSort.findIndex(s => s.col === columnKey);
-    const indexBadge = currentSort.length > 1 && sortIndex !== -1 ? `<span class="badge bg-success ms-1" style="font-size: 0.75rem; padding: 2px 4px;">${sortIndex + 1}</span>` : '';
-
-    if (!sort) { return '<i class="bi bi-arrow-down-up text-secondary ms-1" style="font-size: 1rem; opacity: 0.4;"></i>'; }
-    return (sort.dir === 'asc' ? '<i class="bi bi-sort-up text-success ms-1" style="font-size: 1.1rem;"></i>' : '<i class="bi bi-sort-down-alt text-success ms-1" style="font-size: 1.1rem;"></i>') + indexBadge;
-}
-window.getSortIcon = getSortIcon;
-
-// Paleta categórica validada (contraste/CVD) para os cards de KPI de Processos —
-// ver skill de dataviz. Índice 0 é o fiscal com mais processos, e assim por diante.
-const KPI_BREAKDOWN_CORES = {
-    light: ['#2a78d6', '#eb6834', '#1baf7a', '#eda100', '#e87ba4', '#008300', '#4a3aa7'],
-    dark: ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#008300', '#9085e9']
-};
-const KPI_BREAKDOWN_CINZA = { light: '#c3c2b7', dark: '#5c5c58' };
-
 // Classifica as linhas por uma chave (fiscal, distrito, ...) e devolve os pares
 // [rótulo, quantidade] em ordem decrescente. Valor vazio cai em `rotuloVazio`.
 function _classificarBreakdown(linhas, chaveFn, rotuloVazio) {
@@ -4393,132 +4377,225 @@ function _classificarBreakdown(linhas, chaveFn, rotuloVazio) {
     return Array.from(contagem.entries()).sort((a, b) => b[1] - a[1]);
 }
 
-// Rosca SVG (donut) de 180x180 a partir de pares [rótulo, qtd] já ordenados.
-// Mais de 7 categorias: mantém as 7 maiores e agrupa o resto em "Outros" para
-// não estourar o teto de cores categoricamente seguras (ver dataviz skill). O
-// mesmo limiar de 7 é usado por `_corBreakdown` (a partir do 8º item = cinza),
-// para a cor da fatia bater com a do 'bullet' na lista.
-function _roscaBreakdownSVG(entradas, total, isDark) {
-    const paleta = isDark ? KPI_BREAKDOWN_CORES.dark : KPI_BREAKDOWN_CORES.light;
-    const cinza = isDark ? KPI_BREAKDOWN_CINZA.dark : KPI_BREAKDOWN_CINZA.light;
+// ---------------------------------------------------------------------------
+// Painel "Distribuição por fiscal" (modal de drill-down da aba Processos).
+// Leitura de monitoramento: faixa de indicadores no topo + tabela de distritos
+// em que cada linha tem uma barra empilhada pela situação da meta (atrasada /
+// no prazo / sem meta). A largura da barra usa a MESMA escala em distritos e
+// fiscais (processos), então dá para comparar qualquer linha com qualquer outra.
+// Cada distrito expande para os fiscais dele. Estilos em mesa.css (.pdist-*).
+// ---------------------------------------------------------------------------
 
-    let fatias = entradas;
-    if (entradas.length > 7) {
-        const principais = entradas.slice(0, 7);
-        const somaOutros = entradas.slice(7).reduce((acc, [, q]) => acc + q, 0);
-        fatias = [...principais, ["Outros", somaOutros]];
-    }
+// Dias desde uma data (null se não houver data válida).
+function _diasDesdeData(dt) {
+    return (dt instanceof Date && !isNaN(dt)) ? Math.max(0, Math.floor((Date.now() - dt) / 86400000)) : null;
+}
 
-    const r = 70, cx = 90, cy = 90, sw = 26;
-    const circ = 2 * Math.PI * r;
-    let acc = 0;
-    const arcosSVG = fatias.map(([nome, qtd], i) => {
-        const frac = total ? qtd / total : 0;
-        const len = frac * circ;
-        const dashoffset = -acc;
-        acc += len;
-        const cor = nome === "Outros" ? cinza : paleta[i % paleta.length];
-        const pct = Math.round(frac * 1000) / 10;
-        return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${cor}" stroke-width="${sw}"
-            stroke-dasharray="${len} ${circ - len}" stroke-dashoffset="${dashoffset}"
-            transform="rotate(-90 ${cx} ${cy})"><title>${escapeHTML(nome)}: ${qtd} (${pct}%)</title></circle>`;
-    }).join('');
+// Números de um conjunto de processos: situação da meta, onde está e o mais antigo.
+function _resumoDistribuicao(linhas) {
+    const r = { total: linhas.length, atrasado: 0, prazo: 0, cumprido: 0, sem: 0, gecope: 0, fiscalizacao: 0, maisAntigo: null };
+    linhas.forEach(d => {
+        const m = getMetaSt(d);
+        if (m === 'Atrasado') r.atrasado++;
+        else if (m === 'No prazo') r.prazo++;
+        else if (m === 'Cumprido') r.cumprido++; // aprovados (o painel também abre na fila Aprovados)
+        else r.sem++;
+        // "Onde está" só vale para quem está em tramitação: GECOPE = prioridade 0–5,
+        // Fiscalização = 6–7 (reanálise/análise fiscal). Aprovado e arquivado não entram.
+        const prio = statusPriority(d.status);
+        if (prio <= 5) r.gecope++;
+        else if (prio <= 7) r.fiscalizacao++;
+        const dias = _diasDesdeData(d.dataAbertura);
+        if (dias !== null && (r.maisAntigo === null || dias > r.maisAntigo)) r.maisAntigo = dias;
+    });
+    r.pctAtraso = r.total ? Math.round((r.atrasado / r.total) * 100) : 0;
+    return r;
+}
 
-    return `<div style="position:relative;flex:none;">
-        <svg width="180" height="180" viewBox="0 0 180 180">${arcosSVG}</svg>
-        <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;">
-            <div style="font-size:1.6rem;font-weight:800;color:var(--text-heading);line-height:1;">${total}</div>
-            <div style="font-size:0.75rem;color:var(--text-muted);">processo${total === 1 ? '' : 's'}</div>
+// Faixa de cor da idade (mesmas faixas dos cartões da lista: f1..f4).
+function _faixaDias(dias) {
+    if (dias === null) return '';
+    return FX_FAIXAS_DIAS[FX_FAIXAS_DIAS.findIndex(f => dias <= f.ate)].cls;
+}
+
+// Nível de alerta do percentual de metas atrasadas.
+function _nivelAtraso(pct) {
+    return pct >= 75 ? 'is-critico' : pct >= 50 ? 'is-alto' : pct >= 25 ? 'is-medio' : 'is-baixo';
+}
+
+// Barra empilhada (atrasado / no prazo / sem meta). `escala` = total do grupo ÷ maior total.
+function _barraMetaHTML(r, escala) {
+    const seg = (n, cls, rot) => n
+        ? `<span class="pdist-seg ${cls}" style="flex:${n} 1 0" title="${rot}: ${n}"></span>`
+        : '';
+    const largura = Math.max(escala * 100, 3);
+    return `<span class="pdist-trilho" role="img" aria-label="${r.atrasado} atrasadas, ${r.prazo} no prazo, ${r.cumprido ? r.cumprido + ' cumpridas, ' : ''}${r.sem} sem meta">
+        <span class="pdist-barra" style="width:${largura}%">${seg(r.atrasado, 'is-atrasado', 'Meta atrasada')}${seg(r.prazo, 'is-prazo', 'No prazo')}${seg(r.cumprido, 'is-cumprido', 'Meta cumprida')}${seg(r.sem, 'is-sem', 'Sem meta')}</span>
+    </span>`;
+}
+
+// Células numéricas comuns a distrito e fiscal.
+function _celulasNumerosHTML(r, total) {
+    const share = total ? Math.round((r.total / total) * 1000) / 10 : 0;
+    return `
+        <span class="pdist-num"><strong>${r.total}</strong><small>${String(share).replace('.', ',')}%</small></span>
+        <span class="pdist-num pdist-atraso ${r.atrasado ? _nivelAtraso(r.pctAtraso) : 'is-zero'}"><strong>${r.atrasado}</strong><small>${r.pctAtraso}%</small></span>
+        <span class="pdist-num pdist-onde" title="Com a GECOPE · Com a Fiscalização"><span class="pdist-onde-g">${r.gecope}</span><span class="pdist-onde-sep">·</span><span class="pdist-onde-f">${r.fiscalizacao}</span></span>
+        <span class="pdist-num pdist-idade ${_faixaDias(r.maisAntigo)}">${r.maisAntigo === null ? '—' : `<strong>${r.maisAntigo}</strong><small>dias</small>`}</span>`;
+}
+
+const ORDENS_DISTRIBUICAO = [
+    { chave: 'total', rotulo: 'Processos', valor: r => r.total },
+    { chave: 'atrasado', rotulo: 'Metas atrasadas', valor: r => r.atrasado },
+    { chave: 'pct', rotulo: '% de atraso', valor: r => r.pctAtraso },
+    { chave: 'antigo', rotulo: 'Mais antigo', valor: r => r.maisAntigo ?? -1 }
+];
+
+// Faixa de indicadores do topo.
+function _indicadoresDistribuicaoHTML(r, nDistritos, nFiscais, antigoOnde) {
+    const pct = n => r.total ? Math.round((n / r.total) * 100) : 0;
+    const pGecope = pct(r.gecope);
+    return `<div class="pdist-kpis">
+        <div class="pdist-kpi">
+            <span class="pdist-kpi-rot">Processos</span>
+            <span class="pdist-kpi-val">${r.total}</span>
+            <span class="pdist-kpi-sub">${nDistritos} distrito${nDistritos === 1 ? '' : 's'} · ${nFiscais} fisca${nFiscais === 1 ? 'l' : 'is'}</span>
+        </div>
+        <div class="pdist-kpi${r.atrasado ? ' is-atrasado' : ''}">
+            <span class="pdist-kpi-rot"><i class="bi bi-alarm" aria-hidden="true"></i>Metas atrasadas</span>
+            <span class="pdist-kpi-val">${r.atrasado}<small>${pct(r.atrasado)}%</small></span>
+            <span class="pdist-kpi-sub">dos processos do recorte</span>
+        </div>
+        <div class="pdist-kpi is-prazo">
+            <span class="pdist-kpi-rot"><i class="bi bi-calendar-check" aria-hidden="true"></i>No prazo</span>
+            <span class="pdist-kpi-val">${r.prazo}<small>${pct(r.prazo)}%</small></span>
+            <span class="pdist-kpi-sub">${r.cumprido ? `${r.cumprido} cumprida${r.cumprido === 1 ? '' : 's'} · ` : ''}${r.sem} sem meta definida</span>
+        </div>
+        <div class="pdist-kpi pdist-kpi-onde-box">
+            <span class="pdist-kpi-rot"><i class="bi bi-signpost-split" aria-hidden="true"></i>Onde estão</span>
+            <span class="pdist-kpi-onde">
+                <span><span class="pdist-kpi-val pdist-onde-g">${r.gecope}</span><span class="pdist-kpi-sub">GECOPE</span></span>
+                <span><span class="pdist-kpi-val pdist-onde-f">${r.fiscalizacao}</span><span class="pdist-kpi-sub">Fiscalização</span></span>
+            </span>
+            <span class="pdist-kpi-split" aria-hidden="true"><span style="width:${pGecope}%"></span></span>
+        </div>
+        <div class="pdist-kpi pdist-idade ${_faixaDias(r.maisAntigo)}">
+            <span class="pdist-kpi-rot"><i class="bi bi-hourglass-bottom" aria-hidden="true"></i>Mais antigo</span>
+            <span class="pdist-kpi-val">${r.maisAntigo === null ? '—' : `${r.maisAntigo}<small>dias</small>`}</span>
+            <span class="pdist-kpi-sub">${escapeHTML(antigoOnde ? antigoOnde.processo : '—')}</span>
+            ${antigoOnde ? `<span class="pdist-kpi-sub">${escapeHTML(antigoOnde.distrito)}</span>` : ''}
         </div>
     </div>`;
 }
 
-// Cor do 'bullet' do i-ésimo item da lista — casa com a rosca: itens 0..6 usam a
-// paleta; do 8º em diante viram cinza, igual à fatia "Outros" da rosca.
-function _corBreakdown(i, isDark) {
-    const paleta = isDark ? KPI_BREAKDOWN_CORES.dark : KPI_BREAKDOWN_CORES.light;
-    const cinza = isDark ? KPI_BREAKDOWN_CINZA.dark : KPI_BREAKDOWN_CINZA.light;
-    return i < 7 ? paleta[i % paleta.length] : cinza;
-}
+// Tabela de distritos (cada um expande para os fiscais).
+// `linhas` = processos já filtrados; `total` > 0 (o chamador trata o vazio antes).
+function _secaoDistritoComFiscais(linhas, total, ordem, SEM_DISTRITO, SEM_FISCAL) {
+    const chaveDistrito = d => String(d.distritoOperacional || '').trim() || SEM_DISTRITO;
+    const chaveFiscal = d => String(d.fiscal || '').trim() || SEM_FISCAL;
+    const ordemDef = ORDENS_DISTRIBUICAO.find(o => o.chave === ordem) || ORDENS_DISTRIBUICAO[0];
+    const ordenar = lista => lista.sort((a, b) => (ordemDef.valor(b.r) - ordemDef.valor(a.r)) || (b.r.total - a.r.total) || a.nome.localeCompare(b.nome, 'pt-BR'));
 
-// Seção única do modal de drill-down: rosca "Por Distrito Operacional" + lista de
-// distritos onde cada linha expande para revelar os fiscais daquele distrito que
-// estão com processos. Divulgação progressiva — a janela abre enxuta e o usuário
-// abre distrito a distrito conforme analisa.
-// `linhas` = processos já filtrados; `porDistrito` = pares [distrito, qtd] ordenados;
-// `total` > 0 (o chamador trata o caso vazio antes de chegar aqui).
-function _secaoDistritoComFiscais(linhas, porDistrito, total, isDark, infoDireita, SEM_DISTRITO, SEM_FISCAL) {
-    const linhasHTML = porDistrito.map(([distrito, qtd], i) => {
-        const cor = _corBreakdown(i, isDark);
-        const pct = Math.round((qtd / total) * 1000) / 10;
+    const distritos = ordenar(_classificarBreakdown(linhas, chaveDistrito, SEM_DISTRITO).map(([nome]) => {
+        const doDistrito = linhas.filter(d => chaveDistrito(d) === nome);
+        const fiscais = ordenar(_classificarBreakdown(doDistrito, chaveFiscal, SEM_FISCAL).map(([fn]) => ({
+            nome: fn, r: _resumoDistribuicao(doDistrito.filter(d => chaveFiscal(d) === fn))
+        })));
+        return { nome, r: _resumoDistribuicao(doDistrito), fiscais };
+    }));
+    const maior = Math.max(...distritos.map(x => x.r.total), 1);
 
-        // Fiscais só deste distrito, na mesma classificação/ordem das demais quebras.
-        // A regra "chave vazia -> rótulo padrão" tem que ser idêntica à de
-        // `_classificarBreakdown` (senão a soma dos fiscais não fecha com `qtd`).
-        const fiscaisDoDistrito = _classificarBreakdown(
-            linhas.filter(d => (String(d.distritoOperacional || '').trim() || SEM_DISTRITO) === distrito),
-            d => d.fiscal, SEM_FISCAL
-        );
-        // Mesma convenção do cabeçalho ("N distritos + sem distrito"): conta só os
-        // fiscais nomeados e sinaliza "+ sem fiscal" à parte quando houver.
-        const nFiscaisReais = fiscaisDoDistrito.filter(([n]) => n !== SEM_FISCAL).length;
-        const temSemFiscal = fiscaisDoDistrito.some(([n]) => n === SEM_FISCAL);
-        const rotuloFiscais = `${nFiscaisReais} ${nFiscaisReais === 1 ? 'fiscal' : 'fiscais'}`
-            + (temSemFiscal ? ' + sem fiscal' : '');
-
-        const subItens = fiscaisDoDistrito.map(([fisc, fq]) => {
-            const fpct = Math.round((fq / qtd) * 1000) / 10;
-            return `<div class="d-flex align-items-start justify-content-between py-1 gap-2" style="font-size:0.82rem;padding-left:1.9rem;">
-                <span style="color:var(--text-heading);opacity:0.85;word-break:break-word;">${escapeHTML(fisc)}</span>
-                <span class="fw-semibold" style="color:var(--text-heading);white-space:nowrap;">${fq} <span class="fw-normal" style="color:var(--text-muted);">(${fpct}%)</span></span>
-            </div>`;
-        }).join('');
-        // Percentual do subitem é relativo ao distrito — o cabeçalho abaixo deixa isso explícito.
-        const cabecalhoFiscais = `<div class="py-1" style="padding-left:1.9rem;font-size:0.75rem;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.03em;">Fiscais neste distrito <span style="text-transform:none;letter-spacing:0;">(% relativo ao distrito)</span></div>`;
-
+    const linhasHTML = distritos.map((dist, i) => {
+        const nReais = dist.fiscais.filter(f => f.nome !== SEM_FISCAL).length;
+        const temSem = dist.fiscais.some(f => f.nome === SEM_FISCAL);
+        const rotFiscais = `${nReais} ${nReais === 1 ? 'fiscal' : 'fiscais'}${temSem ? ' + sem fiscal' : ''}`;
         const panelId = `kpiBreakdownDistrito-${i}`;
-        return `<div class="kpi-distrito-row">
-            <button type="button" class="kpi-distrito-toggle d-flex w-100 align-items-center justify-content-between gap-2 py-2 px-1"
-                aria-expanded="false" aria-controls="${panelId}"
+        const fiscaisHTML = dist.fiscais.map(f => `
+            <div class="pdist-linha is-fiscal">
+                <span></span>
+                <div class="pdist-nome"><span class="pdist-nome-txt${f.nome === SEM_FISCAL ? ' is-vazio' : ''}">${escapeHTML(f.nome)}</span></div>
+                ${_barraMetaHTML(f.r, f.r.total / maior)}
+                ${_celulasNumerosHTML(f.r, total)}
+            </div>`).join('');
+        return `<div class="pdist-grupo">
+            <button type="button" class="pdist-linha is-distrito" aria-expanded="false" aria-controls="${panelId}"
                 onclick="_toggleDistritoBreakdown(this,'${panelId}')">
-                <span class="d-flex align-items-center flex-wrap gap-2" style="min-width:0;flex:1;">
-                    <i class="bi bi-chevron-right" aria-hidden="true" style="font-size:0.75rem;color:var(--text-muted);flex:none;transition:transform .15s;"></i>
-                    <span style="width:10px;height:10px;border-radius:2px;background:${cor};flex:none;"></span>
-                    <span style="color:var(--text-heading);font-weight:600;word-break:break-word;">${escapeHTML(distrito)}</span>
-                    <span style="color:var(--text-muted);font-size:0.76rem;white-space:nowrap;">${rotuloFiscais}</span>
+                <i class="bi bi-chevron-right pdist-chev" aria-hidden="true"></i>
+                <span class="pdist-nome">
+                    <span class="pdist-nome-txt">${escapeHTML(dist.nome)}</span>
+                    <span class="pdist-nome-sub">${rotFiscais}</span>
                 </span>
-                <span class="fw-bold" style="color:var(--text-heading);white-space:nowrap;">${qtd} <span class="fw-normal" style="color:var(--text-muted);">(${pct}%)</span></span>
+                ${_barraMetaHTML(dist.r, dist.r.total / maior)}
+                ${_celulasNumerosHTML(dist.r, total)}
             </button>
-            <div id="${panelId}" hidden style="padding-bottom:0.45rem;">${subItens ? cabecalhoFiscais + subItens : '<div class="text-muted small py-1" style="padding-left:1.9rem;">Sem fiscais informados.</div>'}</div>
+            <div id="${panelId}" class="pdist-fiscais" hidden>${fiscaisHTML || '<div class="pdist-vazio">Sem fiscais informados.</div>'}</div>
         </div>`;
     }).join('');
 
-    return `
-        <div class="d-flex align-items-baseline justify-content-between mb-3 gap-2">
-            <span class="fw-bold" style="color:var(--text-heading);">Por Distrito Operacional</span>
-            ${infoDireita ? `<span style="font-size:0.8rem;color:var(--text-muted);white-space:nowrap;">${escapeHTML(infoDireita)}</span>` : ''}
-        </div>
-        <div class="d-flex flex-column flex-sm-row align-items-start gap-4 mb-3">
-            ${_roscaBreakdownSVG(porDistrito, total, isDark)}
-            <div style="flex:1;min-width:0;width:100%;font-size:0.8rem;color:var(--text-muted);padding-top:0.4rem;">
-                <i class="bi bi-info-circle me-1" aria-hidden="true"></i>Clique num distrito para ver os fiscais com processos naquele distrito.
-                <div class="mt-1" style="font-size:0.75rem;">Distrito e fiscal aqui seguem quem respondeu pelo processo (troca de fiscal) — podem diferir do que aparece na linha desse processo na lista abaixo.</div>
+    const botoesOrdem = ORDENS_DISTRIBUICAO.map(o =>
+        `<button type="button" class="pdist-ord${o.chave === ordemDef.chave ? ' ativo' : ''}" aria-pressed="${o.chave === ordemDef.chave}" onclick="_ordenarDistribuicao('${o.chave}')">${o.rotulo}</button>`
+    ).join('');
+
+    return `<section class="pdist-tabela">
+        <header class="pdist-tabela-cab">
+            <div>
+                <h6 class="pdist-titulo">Por Distrito Operacional</h6>
+                <div class="pdist-legenda" aria-hidden="true">
+                    <span><i class="is-atrasado"></i>Meta atrasada</span><span><i class="is-prazo"></i>No prazo</span>${linhas.some(d => getMetaSt(d) === 'Cumprido') ? '<span><i class="is-cumprido"></i>Meta cumprida</span>' : ''}<span><i class="is-sem"></i>Sem meta</span>
+                </div>
             </div>
+            <div class="pdist-ferramentas">
+                <span class="pdist-ord-rot">Ordenar por</span>${botoesOrdem}
+                <button type="button" class="pdist-expandir" onclick="_expandirTodosDistritos(this)">Expandir todos</button>
+            </div>
+        </header>
+        <div class="pdist-linha is-cab" aria-hidden="true">
+            <span></span><span>Distrito / fiscal</span><span>Situação da meta</span>
+            <span class="pdist-num">Processos</span><span class="pdist-num">Atrasadas</span>
+            <span class="pdist-num" title="Com a GECOPE · Com a Fiscalização">GECOPE · Fisc.</span><span class="pdist-num">Mais antigo</span>
         </div>
-        <div style="overflow-x:hidden;">${linhasHTML}</div>`;
+        ${linhasHTML}
+        <p class="pdist-nota"><i class="bi bi-info-circle" aria-hidden="true"></i>Distrito e fiscal seguem quem respondeu pelo processo (troca de fiscal) e podem diferir do que aparece na linha do processo na lista. A largura das barras usa a mesma escala em todas as linhas.</p>
+    </section>`;
 }
 
-// Expande/recolhe a lista de fiscais de um distrito no modal de drill-down.
-function _toggleDistritoBreakdown(btn, panelId) {
+// Expande/recolhe os fiscais de um distrito no modal de drill-down.
+function _toggleDistritoBreakdown(btn, panelId, abrir) {
     const panel = document.getElementById(panelId);
     if (!panel) return;
-    const vaiAbrir = panel.hidden;
+    const vaiAbrir = abrir === undefined ? panel.hidden : abrir;
     panel.hidden = !vaiAbrir;
     btn.setAttribute('aria-expanded', String(vaiAbrir));
-    const chevron = btn.querySelector('.bi-chevron-right');
-    if (chevron) chevron.style.transform = vaiAbrir ? 'rotate(90deg)' : '';
 }
 window._toggleDistritoBreakdown = _toggleDistritoBreakdown;
+
+// "Expandir todos" / "Recolher todos".
+function _expandirTodosDistritos(botao) {
+    const conteudo = document.getElementById('kpiBreakdownConteudo');
+    if (!conteudo) return;
+    const toggles = [...conteudo.querySelectorAll('.pdist-linha.is-distrito')];
+    const abrir = toggles.some(b => b.getAttribute('aria-expanded') !== 'true');
+    toggles.forEach(b => _toggleDistritoBreakdown(b, b.getAttribute('aria-controls'), abrir));
+    if (botao) botao.textContent = abrir ? 'Recolher todos' : 'Expandir todos';
+}
+window._expandirTodosDistritos = _expandirTodosDistritos;
+
+// Troca a ordenação da tabela sem perder os distritos abertos.
+function _ordenarDistribuicao(chave) {
+    if (!_breakdownState) return;
+    const conteudo = document.getElementById('kpiBreakdownConteudo');
+    const abertos = new Set([...(conteudo ? conteudo.querySelectorAll('.pdist-linha.is-distrito[aria-expanded="true"] .pdist-nome-txt') : [])].map(el => el.textContent));
+    _breakdownState.ordem = chave;
+    _renderBreakdownConteudo();
+    if (!conteudo) return;
+    conteudo.querySelectorAll('.pdist-linha.is-distrito').forEach(b => {
+        const nome = b.querySelector('.pdist-nome-txt');
+        if (nome && abertos.has(nome.textContent)) _toggleDistritoBreakdown(b, b.getAttribute('aria-controls'), true);
+    });
+    const alvo = conteudo.querySelector('.pdist-ord.ativo');
+    if (alvo) alvo.focus();
+}
+window._ordenarDistribuicao = _ordenarDistribuicao;
 
 // Estado do modal de drill-down entre re-renders (troca do filtro de status de
 // meta sem reabrir o modal): linhas já recortadas por status + faixas de meta
@@ -4577,17 +4654,26 @@ function _renderBreakdownConteudo() {
         return;
     }
 
-    const isDark = document.body.classList.contains('theme-dark');
     const SEM_FISCAL = "Não informado";
     const SEM_DISTRITO = "Sem distrito operacional";
     const porDistrito = _classificarBreakdown(linhas, d => d.distritoOperacional, SEM_DISTRITO);
     const nDistritos = porDistrito.filter(([n]) => n !== SEM_DISTRITO).length;
-    const temSemDistrito = porDistrito.some(([n]) => n === SEM_DISTRITO);
-    const infoDistritos = `${nDistritos} distrito${nDistritos === 1 ? '' : 's'}`
-        + (temSemDistrito ? ' + sem distrito' : '');
+    const nFiscais = new Set(linhas.map(d => String(d.fiscal || '').trim()).filter(f => f && f !== SEM_FISCAL)).size;
+    const resumo = _resumoDistribuicao(linhas);
+    // Onde está o processo mais antigo (distrito), para o indicador do topo.
+    const maisAntigo = linhas.reduce((acc, d) => {
+        const dias = _diasDesdeData(d.dataAbertura);
+        return (dias !== null && (!acc || dias > acc.dias)) ? { dias, d } : acc;
+    }, null);
+    const antigoOnde = maisAntigo ? { processo: maisAntigo.d.processo || '—', distrito: String(maisAntigo.d.distritoOperacional || SEM_DISTRITO) } : null;
 
-    conteudo.innerHTML = chipsHTML
-        + _secaoDistritoComFiscais(linhas, porDistrito, total, isDark, infoDistritos, SEM_DISTRITO, SEM_FISCAL);
+    // Fila sem nada em tramitação (ex.: Aprovados): esconde "Onde estão", que ali não diz nada.
+    const semOnde = resumo.gecope + resumo.fiscalizacao === 0;
+    conteudo.innerHTML = `<div class="pdist${semOnde ? ' sem-onde' : ''}">`
+        + chipsHTML
+        + _indicadoresDistribuicaoHTML(resumo, nDistritos, nFiscais, antigoOnde)
+        + _secaoDistritoComFiscais(linhas, total, _breakdownState.ordem || 'total', SEM_DISTRITO, SEM_FISCAL)
+        + `</div>`;
 }
 
 // Liga/desliga uma faixa de meta nos chips do modal. `valor` vazio = "Todas"
@@ -4770,14 +4856,63 @@ const _apensosAbertos = new Set();
 function alternarApensosLista(btn) {
     const id = btn && btn.dataset.principal;
     if (!id || !mt.body) return;
-    const trs = mt.body.querySelectorAll(`tr.tr-apenso-row[data-apensos-de="${CSS.escape(id)}"]`);
-    if (!trs.length) return;
-    const abrir = trs[0].hidden;
-    trs.forEach(tr => { tr.hidden = !abrir; });
-    const principal = btn.closest('tr');
+    const caixa = mt.body.querySelector(`.pcard-apensos[data-apensos-de="${CSS.escape(id)}"]`);
+    if (!caixa) return;
+    const abrir = caixa.hidden;
+    caixa.hidden = !abrir;
+    const principal = btn.closest('.tr-processo-row');
     if (principal) principal.classList.toggle('tem-apensos-abertos', abrir);
     btn.setAttribute('aria-expanded', String(abrir));
     if (abrir) _apensosAbertos.add(id); else _apensosAbertos.delete(id);
+}
+
+// Grupos de status da lista "Em tramitação" que começam recolhidos: só o cabeçalho aparece,
+// e um clique na barra mostra/oculta os processos. Os rótulos são os de formatStatusDisplay().
+const GRUPOS_STATUS_RECOLHIVEIS = new Set(['ANÁLISE FISCAL', 'REANÁLISE FISCAL']);
+// Grupos recolhíveis que o usuário abriu. Sobrevive aos re-renders da lista (não ao recarregar a página).
+const _gruposStatusAbertos = new Set();
+// `el` é qualquer controle com data-grupo (barra do grupo ou botão do cartão do painel
+// da Fiscalização). Todos os controles do mesmo grupo andam juntos — com ordenação
+// personalizada o mesmo status pode até gerar mais de uma barra.
+function alternarGrupoStatus(el) {
+    const grupo = el && el.dataset.grupo;
+    if (!grupo || !mt.body) return;
+    const sel = CSS.escape(grupo);
+    // Lê o estado da tela (e não só do Set): com busca ativa o grupo vem aberto sem estar no Set.
+    const cont = el.closest('[data-grupo-toggle]');
+    const abrir = cont ? cont.classList.contains('is-recolhido') : !_gruposStatusAbertos.has(grupo);
+    mt.body.querySelectorAll(`[data-grupo-toggle="${sel}"]`).forEach(c => {
+        c.classList.toggle('is-recolhido', !abrir);
+        c.querySelectorAll('[data-grupo]').forEach(b => b.setAttribute('aria-expanded', String(abrir)));
+        if (c.matches('[data-grupo]')) c.setAttribute('aria-expanded', String(abrir));
+    });
+    const linhas = mt.body.querySelectorAll(`[data-grupo-status="${sel}"]`);
+    linhas.forEach(tr => tr.classList.toggle('grupo-status-oculto', !abrir));
+    if (abrir) _gruposStatusAbertos.add(grupo); else _gruposStatusAbertos.delete(grupo);
+    atualizarRodapeProcessos();
+    // Ao abrir, traz o começo da lista para a tela se ela ficou abaixo da dobra.
+    if (abrir && linhas[0]) linhas[0].scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+window.alternarGrupoStatus = alternarGrupoStatus;
+
+// Faixas de tempo (dias desde a abertura): cor da idade nos cartões, do verde ao vermelho.
+const FX_FAIXAS_DIAS = [
+    { ate: 30, rotulo: 'até 30 d', cls: 'f1' },
+    { ate: 90, rotulo: '31–90 d', cls: 'f2' },
+    { ate: 180, rotulo: '91–180 d', cls: 'f3' },
+    { ate: Infinity, rotulo: '+180 d', cls: 'f4' },
+];
+// Rodapé da lista: deixa claro quantos processos estão dentro de grupos recolhidos, para o
+// "Exibindo N" não sugerir que todos estão à vista. Conta pelo DOM (só processos principais).
+function atualizarRodapeProcessos() {
+    const nota = document.getElementById('meetingFooterNote');
+    if (!nota || !mt.body) return;
+    const total = mt.body.querySelectorAll('.tr-processo-row').length;
+    const ocultos = mt.body.querySelectorAll('.tr-processo-row.grupo-status-oculto').length;
+    const pl = n => `${n} processo${n === 1 ? '' : 's'}`;
+    nota.textContent = ocultos > 0
+        ? `Exibindo ${total - ocultos} de ${total} · ${ocultos} em grupos recolhidos`
+        : `Exibindo ${pl(total)}`;
 }
 
 function updateReuniao() {
@@ -5021,12 +5156,13 @@ function _updateReuniaoInterno() {
     const rowsAntesDosFiltros = rows;
     rows = aplicarFiltros(rowsAntesDosFiltros, true);
     const rowsParaContagem = aplicarFiltros(rowsAntesDosFiltros, false);
-    document.getElementById("meetingFooterNote").textContent = `Exibindo ${rows.length} processos`;
     // Faixa de números (clicável): conta sem o filtro de status, para os números não sumirem
     // ao filtrar por uma das situações.
     const STATUS_FISCAL = ["ANÁLISE FISCAL", "DEVOLVIDO P/ REANÁLISE FISCAL"];
     const stDe = d => (d.status || "").toUpperCase();
     document.getElementById("card_proc_total").textContent = rowsParaContagem.length;
+    const elGecope = document.getElementById("card_proc_gecope");
+    if (elGecope) elGecope.textContent = rowsParaContagem.filter(d => ehStatusGecope(d.status)).length;
     document.getElementById("card_proc_andamento").textContent = rowsParaContagem.filter(d => STATUS_FISCAL.includes(stDe(d))).length;
     document.getElementById("card_proc_aprovados").textContent = rowsParaContagem.filter(d => stDe(d) === "ANÁLISE FISCAL").length;
     document.getElementById("card_proc_dias").textContent = rowsParaContagem.filter(d => stDe(d) === "DEVOLVIDO P/ REANÁLISE FISCAL").length;
@@ -5046,22 +5182,27 @@ function _updateReuniaoInterno() {
         btnExport.title = rows.length === 0 ? "Nada para exportar" : "Exportar tudo do resultado filtrado para Excel";
     }
     window.currentVisibleRows = rows; // Armazena globalmente para exportação
+    atualizarPulsoMesa(rows);
 
-    const columns = [
-        { title: "Ações", width: "112px", key: null, align: "center" }, { title: "Prior.", width: "80px", key: "prioritario", align: "center" }, { title: "Processo", width: "200px", key: "processo", align: "start" }, { title: "Meta", width: "110px", key: "meta", align: "center" },
-        { title: "Status", width: "146px", key: "status", align: "center" }, { title: "Suíte", width: "146px", key: null, align: "center" }, { title: "Analista", width: "100px", key: "analista", align: "center" }, { title: "Abertura", width: "100px", key: "abertura", align: "center" },
-        { title: "Contratada", width: "100px", key: "contratada", align: "start" }, { title: "Descrição", width: "auto", key: "descricao", align: "start" }
-    ];
-    const thead = document.querySelector("#pane-reuniao table thead");
-    let headerHTML = "<tr>";
-    columns.forEach(col => {
-        if (col.key) { headerHTML += `<th style="width: ${col.width}; cursor: pointer; user-select: none;" onclick="changeSort('${col.key}')" class="text-${col.align}"><div class="d-flex align-items-center justify-content-${col.align === 'center' ? 'center' : 'start'}">${col.title} ${getSortIcon(col.key)}</div></th>`; }
-        else { headerHTML += `<th class="text-${col.align}" style="width: ${col.width};">${col.title}</th>`; }
-    });
-    headerHTML += "</tr>";
-    // Só reescreve o thead quando o HTML muda de fato (ex.: seta de ordenação) — updateReuniao()
-    // roda a cada filtro/busca/refresh, e o cabeçalho quase sempre é idêntico ao anterior.
-    if (thead.innerHTML !== headerHTML) thead.innerHTML = headerHTML;
+    // Barra "Ordenar" (no lugar do cabeçalho de colunas da antiga tabela). Mesmas chaves e
+    // mesma regra de changeSort(): 1º clique crescente, 2º decrescente, 3º tira; vários se somam.
+    const ORDENACOES_PROC = [['prioritario', 'Prioridade'], ['meta', 'Meta'], ['status', 'Situação'], ['abertura', 'Abertura'], ['analista', 'Analista'], ['processo', 'Nº do processo'], ['contratada', 'Contratada']];
+    const ordenarEl = document.getElementById('proc-ordenar');
+    if (ordenarEl) {
+        const botoes = ORDENACOES_PROC.map(([k, rot]) => {
+            const idx = currentSort.findIndex(o => o.col === k);
+            const o = currentSort[idx];
+            const seta = o ? `<i class="bi ${o.dir === 'asc' ? 'bi-arrow-up' : 'bi-arrow-down'}" aria-hidden="true"></i>${currentSort.length > 1 ? `<small>${idx + 1}</small>` : ''}` : '';
+            const dica = o ? (o.dir === 'asc' ? 'Crescente. Clique para decrescente.' : 'Decrescente. Clique para tirar.') : 'Clique para ordenar';
+            return `<button type="button" class="pmesa-ord${o ? ' is-ativa' : ''}" onclick="changeSort('${k}')" aria-pressed="${!!o}" title="${dica}">${rot}${seta}</button>`;
+        }).join('');
+        const fim = currentSort.length
+            ? `<button type="button" class="pmesa-ord-limpar" onclick="limparOrdenacaoProcessos()"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Ordem padrão</button>`
+            : `<span class="pmesa-ord-padrao">Padrão: por situação e data de abertura</span>`;
+        const html = `<span class="pmesa-ord-rot"><i class="bi bi-sort-down" aria-hidden="true"></i> Ordenar</span>${botoes}${fim}`;
+        // Só reescreve quando muda: updateReuniao() roda a cada filtro/busca/refresh.
+        if (ordenarEl.innerHTML !== html) ordenarEl.innerHTML = html;
+    }
 
     rows.sort((a, b) => {
         if (currentSort.length === 0) {
@@ -5133,10 +5274,35 @@ function _updateReuniaoInterno() {
 
     // Contagem de processos por grupo de status, para exibir no cabeçalho de cada bloco
     const statusGroupCounts = {};
+    // Resumo dos grupos recolhíveis, mostrado discretamente na barra do grupo (decidir se vale abrir)
+    const resumoGrupo = {};
+    const hojeMs = Date.now();
     rows.forEach(d => {
         const label = formatStatusDisplay(d.status) || "SEM STATUS";
         statusGroupCounts[label] = (statusGroupCounts[label] || 0) + 1;
+        if (!GRUPOS_STATUS_RECOLHIVEIS.has(label)) return;
+        const r = resumoGrupo[label] || (resumoGrupo[label] = { atrasadas: 0, prioritarios: 0, maisAntigo: 0 });
+        if (getMetaSt(d) === 'Atrasado') r.atrasadas++;
+        if (isPrioritario(d)) r.prioritarios++;
+        if (d.dataAbertura instanceof Date) r.maisAntigo = Math.max(r.maisAntigo, Math.floor((hojeMs - d.dataAbertura.getTime()) / 86400000));
     });
+    const resumoGrupoHTML = label => {
+        const r = resumoGrupo[label];
+        if (!r) return '';
+        const p = [];
+        if (r.atrasadas) p.push(`<span class="is-alerta"><i class="bi bi-alarm" aria-hidden="true"></i>${r.atrasadas} ${r.atrasadas === 1 ? 'meta atrasada' : 'metas atrasadas'}</span>`);
+        if (r.prioritarios) p.push(`<span class="is-prior"><i class="bi bi-star-fill" aria-hidden="true"></i>${r.prioritarios} ${r.prioritarios === 1 ? 'prioritário' : 'prioritários'}</span>`);
+        if (r.maisAntigo) p.push(`<span>mais antigo: ${r.maisAntigo} dias</span>`);
+        return p.length ? `<span class="pgrupo-resumo">${p.join('')}</span>` : '';
+    };
+    // Recolher só faz sentido quando há outros grupos à vista: se a lista inteira é fiscal
+    // (sub-aba Fiscalização / Análise Fiscal / filtro de status), os grupos já vêm abertos.
+    const haGrupoNaoRecolhivel = rows.some(d => !GRUPOS_STATUS_RECOLHIVEIS.has(formatStatusDisplay(d.status) || "SEM STATUS"));
+    // Divisória "Com a Fiscalização": só na ordem padrão, em que os grupos fiscais vêm juntos
+    // depois dos da GECOPE (com ordenação personalizada os status se misturam).
+    const totalFiscal = Object.keys(resumoGrupo).reduce((s, g) => s + statusGroupCounts[g], 0);
+    const usarSecaoFiscal = haGrupoNaoRecolhivel && currentSort.length === 0 && totalFiscal > 0;
+    let secaoInserida = false;
     let lastStatusGroup = null;
     const groupedHTML = [];
 
@@ -5155,30 +5321,15 @@ function _updateReuniaoInterno() {
         "badge-status-contratante": "#8a9200",
         "badge-status-arquivado": "#7c8ba1",
     };
-    // Fundo do cabeçalho: tingimento translúcido bem suave da cor de destaque, para se
-    // diferenciar do fundo da tabela sem competir visualmente com o conteúdo das linhas
-    const groupBgColor = {
-        "badge-status-devolvido": "rgba(163, 58, 68, 0.10)",
-        "badge-status-diligencia": "rgba(163, 58, 68, 0.10)",
-        "badge-status-light-blue": "rgba(61, 104, 163, 0.10)",
-        "badge-status-em-reanalise": "rgba(63, 125, 92, 0.10)",
-        "badge-status-em-analise": "rgba(161, 128, 31, 0.10)",
-        "badge-status-aguar-reanalise": "rgba(161, 128, 31, 0.10)",
-        "badge-status-fiscal": "rgba(108, 117, 125, 0.10)",
-        "badge-status-dark-blue": "rgba(61, 104, 163, 0.10)",
-        "badge-status-aprovado": "rgba(63, 125, 92, 0.10)",
-        "badge-status-contratante": "rgba(138, 146, 0, 0.10)",
-        "badge-status-arquivado": "rgba(124, 139, 161, 0.10)",
-    };
-    // Fundo das próprias linhas do grupo: um único tom neutro para todas, independente
-    // do status — só o cabeçalho de cada bloco carrega a cor de destaque
-    const groupRowBgColor = "rgba(255, 255, 255, 0.035)";
-
     // Fora do laço de propósito: a permissão não muda de linha para linha, e temAutorizacao()
     // faz um JSON.parse por chamada — dentro do forEach isso era um parse por processo.
     const podeVerDetalhes = canSeeProcessActions();
     // Termos da busca, para abrir sozinha a linha de apensos quando a busca bate num apenso.
     const termosBuscaApenso = qRaw.toLowerCase().split(/\s+/).filter(Boolean);
+    // Com busca ativa, os grupos recolhíveis ficam abertos para o resultado aparecer direto.
+    const buscaAtiva = termosBuscaApenso.length > 0;
+    let grupoAtualOculto = false;
+    let grupoAtualAttr = '';
 
     rows.forEach(d => {
         const apensosDaLinha = apensosPorPrincipal.get(d.id) || null;
@@ -5209,24 +5360,47 @@ function _updateReuniaoInterno() {
         // Cabeçalho de grupo: insere uma linha divisória sempre que o status muda,
         // mantendo a ordenação já aplicada (mesma regra de data de abertura dentro do grupo)
         const statusGroupLabel = formatStatusDisplay(d.status) || "SEM STATUS";
+        const recolhivel = haGrupoNaoRecolhivel && GRUPOS_STATUS_RECOLHIVEIS.has(statusGroupLabel);
+        if (usarSecaoFiscal && recolhivel && !secaoInserida) {
+            groupedHTML.push(`
+        <div class="pmesa-secao">
+            <i class="bi bi-clipboard-check" aria-hidden="true"></i>
+            <span class="pmesa-secao-tit">Com a Fiscalização</span>
+            <span class="pmesa-secao-n">${totalFiscal}</span>
+            <span class="pmesa-secao-sub">fora da mesa da GECOPE · clique num grupo para ver os processos</span>
+        </div>`);
+            secaoInserida = true;
+        }
         if (statusGroupLabel !== lastStatusGroup) {
             const accentColor = groupAccentColor[stCls] || "#94a3b8";
-            const bgColor = groupBgColor[stCls] || "rgba(148, 163, 184, 0.16)";
+            grupoAtualOculto = recolhivel && !buscaAtiva && !_gruposStatusAbertos.has(statusGroupLabel);
+            const grupoEsc = escapeHTML(statusGroupLabel);
+            grupoAtualAttr = recolhivel ? ` data-grupo-status="${grupoEsc}"` : '';
+            // A barra do grupo recolhível fica sempre visível: é ela que abre e fecha a lista.
+            const headerAttrs = recolhivel
+                ? ` data-grupo="${grupoEsc}" data-grupo-toggle="${grupoEsc}" role="button" tabindex="0" aria-expanded="${!grupoAtualOculto}" title="Clique para mostrar/ocultar os processos" onclick="alternarGrupoStatus(this)" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();alternarGrupoStatus(this);}"`
+                : '';
+            const nGrupo = statusGroupCounts[statusGroupLabel];
             groupedHTML.push(`
-        <tr class="tr-status-group-header">
-            <td colspan="${columns.length}" style="background: ${bgColor}; padding: 9px 16px; border-top: 1px solid var(--sop-slate-200, #e2e8f0); border-left: 4px solid ${accentColor};">
-                <span class="d-inline-flex align-items-center" style="gap: 7px;">
-                    <span style="width: 7px; height: 7px; border-radius: 50%; background: ${accentColor}; flex-shrink: 0;"></span>
-                    <span class="text-uppercase" style="font-size: 0.76rem; font-weight: 700; letter-spacing: 0.04em; color: var(--text-heading);">${escapeHTML(statusGroupLabel)}</span>
-                    <span class="text-muted" style="font-size: 0.75rem; font-weight: 500;">${statusGroupCounts[statusGroupLabel]} processo${statusGroupCounts[statusGroupLabel] === 1 ? '' : 's'}</span>
-                </span>
-            </td>
-        </tr>`);
+        <div class="pgrupo tr-status-group-header${recolhivel ? ' is-recolhivel' : ''}${grupoAtualOculto ? ' is-recolhido' : ''}" style="--grupo-cor: ${accentColor};"${headerAttrs}>
+            ${recolhivel ? '<i class="bi bi-chevron-down grupo-status-chevron" aria-hidden="true"></i>' : ''}
+            <span class="pgrupo-dot" aria-hidden="true"></span>
+            <span class="pgrupo-nome">${grupoEsc}</span>
+            <span class="pgrupo-n">${nGrupo} ${nGrupo === 1 ? 'processo' : 'processos'}</span>
+            ${recolhivel ? resumoGrupoHTML(statusGroupLabel) : ''}
+            <span class="pgrupo-linha" aria-hidden="true"></span>
+            ${recolhivel ? '<span class="grupo-status-acao"><span class="acao-mostrar">Mostrar</span><span class="acao-ocultar">Recolher</span></span>' : ''}
+        </div>`);
             lastStatusGroup = statusGroupLabel;
         }
 
         const abert = dateParaInput(d.dataAbertura);
         const dias = (d.dataAbertura instanceof Date) ? Math.floor((new Date() - d.dataAbertura) / (1000 * 60 * 60 * 24)) : "";
+        // Dias na situação atual: `ultima_atualizacao` só é reiniciada quando o status muda (edição manual,
+        // sincronizar-suite e triggers de apensamento), então serve de "desde quando está nesta situação".
+        const desdeSituacao = (d.ultima_atualizacao instanceof Date && !isNaN(d.ultima_atualizacao)) ? d.ultima_atualizacao : null;
+        const diasSituacao = desdeSituacao ? Math.max(0, Math.floor((new Date() - desdeSituacao) / 86400000)) : null;
+        const diasSituacaoTxt = diasSituacao === null ? '' : (diasSituacao === 0 ? 'Hoje' : `${diasSituacao} dia${diasSituacao > 1 ? 's' : ''}`);
         const fiscalNome = (d.fiscal || "").toUpperCase();
 
         // Aviso de vínculo reconhecido por nome em vez de matrícula (ver o filtro do papel
@@ -5256,85 +5430,102 @@ function _updateReuniaoInterno() {
         const nupLimpo = String(d.processo || '').replace(/\D/g, '');
         const btnSuite = `<a href="https://suite.ce.gov.br/consultar-processo/${nupLimpo}" target="_blank" rel="noopener noreferrer" class="proc-acao-btn" title="Abrir no SUITE" aria-label="Abrir no SUITE"><i class="bi bi-box-arrow-up-right" style="color: var(--sop-green);"></i></a>`;
 
-        // Lógica da Meta
+        // Meta: clicar no bloco abre o modal (quem não é admin só consulta, ver abrirModalMeta)
         const metaOnclick = `window.abrirModalMeta('${escapeHTML(d.processo)}', '${mIso}')`;
-        const metaStyle = 'cursor: pointer;';
 
-        // Iniciais do Analista para o avatar circular
-        const analistaIniciais = (d.analista || "").trim().split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0].toUpperCase()).join('') || "-";
+        // Analista: a coluna guarda a sigla; o nome vem do cadastro (shared/analistas.js), se já carregado.
+        const analistaNome = d.analista ? String((window.GecopeAnalistas && GecopeAnalistas.nome(d.analista)) || d.analista) : '';
+        const analistaIniciais = analistaNome.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0].toUpperCase()).join('') || "-";
 
         // Alerta de pré-diligência: aprovado, mas já sinalizado (varredura anterior) tramitando
         // em setor de risco (DIFOR/GEFOE/DIRED/GEDOP) — ver isSetorRiscoDiligencia()
         const temAlertaDiligencia = !!(d.alerta_pre_diligencia || d.alerta_retorno_resolvido);
         const alertaIconeHTML = temAlertaDiligencia ? montarAlertaIconeHTML(d) : '';
-        groupedHTML.push(`
-        <tr style="vertical-align: middle; --bs-table-bg: ${groupRowBgColor};" data-numero="${escapeHTML(d.processo)}" class="tr-processo-row${d.alerta_pre_diligencia ? ' tr-alerta-pre-diligencia' : ''}${apensosAbertos ? ' tem-apensos-abertos' : ''}">
-            <td class="text-center">
-                <div class="proc-acoes">${btnDetalhes}${btnSuite}${window.GecopeTratativas ? GecopeTratativas.botaoHTML(d) : ''}</div>
-            </td>
-            <td class="text-center"><i class="bi ${isPrioritario(d) ? 'bi-star-fill' : 'bi-star'} proc-star-prioritario" data-proc="${escapeHTML(d.processo)}" style="color: ${isPrioritario(d) ? 'var(--sop-orange)' : 'var(--sop-slate-200)'}; font-size: 1.1rem; cursor: ${uRole === 'admin' ? 'pointer' : 'not-allowed'};" title="${uRole === 'admin' ? (isPrioritario(d) ? 'Remover prioridade' : 'Marcar como prioritário') : 'Você não tem permissão'}"></i></td>
-            <td><div class="proc-nup-linha"><span class="proc-nup-num">${escapeHTML(d.processo)}</span>${botaoCopiarProcessoHTML(d)}${botaoFichaObraHTML(d)}${chipApensosHTML}</div><div class="mt-1" style="font-size: 0.76rem; color: var(--sop-slate-700); line-height: 1.4;"><i class="bi bi-person-fill me-1"></i>${escapeHTML(fiscalNome)}${avisoVinculoHTML}</div></td>
-            <td class="text-center">
-                <div class="mb-1"><span class="badge rounded-pill ${mCls} badge-meta-size">${mSt}</span></div>
-                <div style="font-size: 0.75rem; color: var(--sop-blue); white-space: nowrap; text-align: center; ${metaStyle}" onclick="${metaOnclick}" title="${uRole === 'admin' ? 'Alterar Meta' : 'Você não tem permissão'}">
-                    <i class="bi bi-calendar-event me-1"></i>${mIso ? mIso.split('-').reverse().join('/') : "Definir"}
-                </div>
-            </td>
-            <td class="text-center">
-                <div style="white-space: nowrap;"><span class="badge rounded-pill ${stCls} badge-custom-size">${escapeHTML(formatStatusDisplay(d.status))}</span><span class="alerta-icone" style="${temAlertaDiligencia ? '' : 'display:none;'}">${alertaIconeHTML}</span></div>
-                <div class=\"mt-1 text-muted px-1\" style=\"font-size: 0.75rem; font-weight: 500; height: 1.1rem;\"></div>
-            </td>
-            <td class="suite-cell text-center">
-                <div class="suite-badge-container"><span class="badge rounded-pill bg-light text-dark border badge-custom-size"><i class="spinner-border spinner-border-sm me-1" style="width: 0.7rem; height: 0.7rem;"></i>Consultando</span></div>
-                <div class="mt-1 text-muted px-1 suite-time-container" style="font-size: 0.75rem; font-weight: 500; display: none;"><i class="bi bi-clock-history me-1"></i><span class="suite-time-text"></span></div>
-            </td>
-            <td class="text-center"><div class="proc-avatar" title="${escapeHTML(d.analista || "Não atribuído")}">${analistaIniciais}</div></td>
-            <td class="text-center">
-                <div style="font-weight: 400; font-size: 0.85rem; color: var(--text-heading);">${abert}</div>
-                <div class="mt-1 text-muted" style="font-size: 0.75rem; font-weight: 500;"><i class="bi bi-calendar3 me-1"></i>${dias} dias</div>
-            </td>
-            <td style="max-width: 200px; font-size: 0.82rem; color: var(--sop-slate-700); line-height: 1.4;">${escapeHTML(d.contratada)}</td>
-            <td style="max-width: 280px; font-size: 0.82rem; color: var(--sop-slate-700); line-height: 1.4; text-align: justify; hyphens: auto;" lang="pt-BR">${escapeHTML(d.descricao)}</td>
-        </tr>`);
+        const prior = isPrioritario(d);
+        // Idade do processo na mesma escala de cor do painel da Fiscalização (verde → vermelho)
+        const faixaIdade = dias === "" ? '' : FX_FAIXAS_DIAS[FX_FAIXAS_DIAS.findIndex(f => dias <= f.ate)].cls;
 
-        // Apensos: uma linha por apenso, logo abaixo do principal, nas MESMAS colunas da tabela
-        // (recuadas e ligadas ao principal por um traço de árvore). Sem `data-numero` de
-        // propósito: as varreduras do SUITE/diligência procuram tr[data-numero] e não devem
-        // tratá-las como processo da lista. Meta não se aplica (o acompanhamento é do principal).
+        // Apensos: ficam DENTRO do cartão do principal (recolhidos por padrão), sem `data-numero`
+        // de propósito: as varreduras do SUITE/diligência procuram [data-numero] e não devem
+        // tratá-los como processo da lista. Meta não se aplica (o acompanhamento é do principal).
+        let apensosHTML = '';
         if (apensosDaLinha) {
-            const ordenados = apensosDaLinha.slice()
-                .sort((a, b) => String(a.processo).localeCompare(String(b.processo)));
-            ordenados.forEach((a, i) => {
-                const ultimo = i === ordenados.length - 1;
-                const nupA = String(a.processo || '').replace(/\D/g, '');
-                // Status do apenso = status do principal (trg_processos_apenso_status). Mostra o do
-                // principal direto, para a tela já ficar certa antes de a linha do apenso ser recarregada.
-                const stA = classeBadgeStatus((d.status || '').toUpperCase().trim()) || 'text-bg-light';
-                const siglaA = a.suite ? String(a.suite).toUpperCase().trim() : '';
-                const iniciaisA = (a.analista || '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0].toUpperCase()).join('') || '-';
-                const verA = podeVerDetalhes ? `<button class="btn btn-sm btn-light border" onclick="abrirDetalhes('${escapeHTML(a.processo)}')" title="Ver detalhes do apenso"><i class="bi bi-eye-fill" style="color: var(--sop-blue);"></i></button>` : '';
-                const suiteA = `<a href="https://suite.ce.gov.br/consultar-processo/${nupA}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-light border" title="Abrir no SUITE"><i class="bi bi-box-arrow-up-right" style="color: var(--sop-green);"></i></a>`;
-                const quando = a.apensadoEm ? `apensado em ${dateParaInput(a.apensadoEm)}` : 'apensado';
-                groupedHTML.push(`
-        <tr class="tr-apenso-row${ultimo ? ' is-ultimo' : ''}" data-apensos-de="${escapeHTML(d.id)}"${apensosAbertos ? '' : ' hidden'}>
-            <td class="text-center"><div class="d-flex flex-column gap-1 align-items-center">${verA}${suiteA}</div></td>
-            <td class="proc-apenso-arvore" aria-hidden="true"><span></span></td>
-            <td>
-                <div class="proc-apenso-nup"><i class="bi bi-paperclip"></i><span>${escapeHTML(a.processo)}</span></div>
-                <div class="proc-apenso-meta" title="${escapeHTML(origemApensoTexto(a))}">${escapeHTML(quando)}${a.apensadoPor === 'SUITE' ? ' · SUITE' : ''}</div>
-            </td>
-            <td class="text-center"><span class="proc-apenso-vazio" title="A meta é acompanhada no processo principal">no principal</span></td>
-            <td class="text-center"><span class="badge rounded-pill ${stA} badge-custom-size" title="Mesmo status do principal">${escapeHTML(formatStatusDisplay(d.status))}</span></td>
-            <td class="text-center">${siglaA ? `<span class="badge rounded-pill bg-light text-dark border badge-custom-size">${escapeHTML(siglaA)}</span>` : '<span class="proc-apenso-vazio">—</span>'}</td>
-            <td class="text-center"><div class="proc-avatar proc-avatar-sm" title="${escapeHTML(a.analista || 'Não atribuído')}">${iniciaisA}</div></td>
-            <td class="text-center proc-apenso-txt">${dateParaInput(a.dataAbertura) || '—'}</td>
-            <td class="proc-apenso-txt">${escapeHTML(a.contratada)}</td>
-            <td class="proc-apenso-txt proc-apenso-desc">${escapeHTML(a.descricao)}</td>
-        </tr>`);
-            });
+            const itens = apensosDaLinha.slice()
+                .sort((a, b) => String(a.processo).localeCompare(String(b.processo)))
+                .map(a => {
+                    const nupA = String(a.processo || '').replace(/\D/g, '');
+                    const siglaA = a.suite ? String(a.suite).toUpperCase().trim() : '';
+                    const verA = podeVerDetalhes ? `<button type="button" class="proc-acao-btn" onclick="abrirDetalhes('${escapeHTML(a.processo)}')" title="Ver detalhes do apenso" aria-label="Ver detalhes do apenso"><i class="bi bi-eye-fill" style="color: var(--sop-blue);"></i></button>` : '';
+                    const suiteA = `<a href="https://suite.ce.gov.br/consultar-processo/${nupA}" target="_blank" rel="noopener noreferrer" class="proc-acao-btn" title="Abrir no SUITE" aria-label="Abrir no SUITE"><i class="bi bi-box-arrow-up-right" style="color: var(--sop-green);"></i></a>`;
+                    const quando = a.apensadoEm ? `apensado em ${dateParaInput(a.apensadoEm)}` : 'apensado';
+                    return `
+                <div class="pcard-apenso tr-apenso-row">
+                    <i class="bi bi-arrow-return-right pcard-apenso-seta" aria-hidden="true"></i>
+                    <div class="pcard-apenso-info">
+                        <span class="proc-apenso-nup"><i class="bi bi-paperclip"></i><span>${escapeHTML(a.processo)}</span></span>
+                        <span class="pcard-apenso-desc" title="${escapeHTML(a.descricao)}">${escapeHTML(a.descricao || a.contratada || '')}</span>
+                    </div>
+                    <span class="proc-apenso-meta" title="${escapeHTML(origemApensoTexto(a))}">${escapeHTML(quando)}${a.apensadoPor === 'SUITE' ? ' · SUITE' : ''}</span>
+                    ${siglaA ? `<span class="badge rounded-pill bg-light text-dark border badge-custom-size">${escapeHTML(siglaA)}</span>` : ''}
+                    <div class="proc-acoes">${verA}${suiteA}</div>
+                </div>`;
+                }).join('');
+            apensosHTML = `<div class="pcard-apensos" data-apensos-de="${escapeHTML(d.id)}"${apensosAbertos ? '' : ' hidden'}>${itens}</div>`;
         }
+
+        const podeMarcar = uRole === 'admin';
+        groupedHTML.push(`
+        <article class="pcard tr-processo-row${prior ? ' is-prioritario' : ''}${d.alerta_pre_diligencia ? ' tr-alerta-pre-diligencia' : ''}${apensosAbertos ? ' tem-apensos-abertos' : ''}${grupoAtualOculto ? ' grupo-status-oculto' : ''}" style="--st-cor: ${groupAccentColor[stCls] || '#94a3b8'};" data-numero="${escapeHTML(d.processo)}"${grupoAtualAttr}>
+            <div class="pcard-prior">
+                <i class="bi ${prior ? 'bi-star-fill' : 'bi-star'} proc-star-prioritario" data-proc="${escapeHTML(d.processo)}" role="button" style="cursor: ${podeMarcar ? 'pointer' : 'not-allowed'};" title="${podeMarcar ? (prior ? 'Remover prioridade' : 'Marcar como prioritário') : (prior ? 'Prioritário' : 'Você não tem permissão')}"></i>
+            </div>
+            <div class="pcard-corpo">
+                <div class="pcard-l1">
+                    <div class="proc-nup-linha"><span class="proc-nup-num">${escapeHTML(d.processo)}</span>${botaoCopiarProcessoHTML(d)}${botaoFichaObraHTML(d)}${chipApensosHTML}</div>
+                </div>
+                <p class="pcard-desc" lang="pt-BR" title="${escapeHTML(d.descricao)}">${escapeHTML(d.descricao) || '<span class="pcard-vazio">Sem descrição</span>'}</p>
+                <div class="pcard-pessoas">
+                    <span class="pcard-pessoa" title="Contratada"><i class="bi bi-building" aria-hidden="true"></i>${escapeHTML(d.contratada) || '<span class="pcard-vazio">Contratada não informada</span>'}</span>
+                    <span class="pcard-pessoa" title="Fiscal"><i class="bi bi-person-badge" aria-hidden="true"></i>${escapeHTML(fiscalNome) || '<span class="pcard-vazio">Sem fiscal</span>'}${avisoVinculoHTML}</span>
+                    <span class="pcard-pessoa" title="Analista da GECOPE"><span class="proc-avatar proc-avatar-sm" aria-hidden="true">${escapeHTML(analistaIniciais)}</span>${analistaNome ? escapeHTML(analistaNome) : '<span class="pcard-vazio">Sem analista</span>'}</span>
+                </div>
+            </div>
+            <div class="pcard-dados">
+                <div class="pcard-dado pcard-situacao">
+                    <span class="pcard-dado-rot">Situação</span>
+                    <span class="pcard-status"><span class="badge rounded-pill ${stCls} badge-custom-size">${escapeHTML(formatStatusDisplay(d.status))}</span><span class="alerta-icone" style="${temAlertaDiligencia ? '' : 'display:none;'}">${alertaIconeHTML}</span></span>
+                    ${desdeSituacao ? `<span class="pcard-dado-sub" title="Nesta situação desde ${desdeSituacao.toLocaleDateString('pt-BR')}"><i class="bi bi-hourglass-split" aria-hidden="true"></i>${diasSituacaoTxt}</span>` : ''}
+                </div>
+                <div class="pcard-dado pcard-meta" role="button" tabindex="0" onclick="${metaOnclick}" onkeydown="if(event.key==='Enter'){${metaOnclick}}" title="${podeMarcar ? 'Alterar meta' : 'Ver meta'}">
+                    <span class="pcard-dado-rot">Meta</span>
+                    <span class="badge rounded-pill ${mCls} badge-meta-size">${mSt}</span>
+                    <span class="pcard-dado-sub"><i class="bi bi-calendar-event" aria-hidden="true"></i>${mIso ? mIso.split('-').reverse().join('/') : "Definir"}</span>
+                </div>
+                <div class="pcard-dado suite-cell">
+                    <span class="pcard-dado-rot">Está em</span>
+                    <div class="suite-badge-container"><span class="badge rounded-pill bg-light text-dark border badge-custom-size"><i class="spinner-border spinner-border-sm me-1" style="width: 0.7rem; height: 0.7rem;"></i>Consultando</span></div>
+                    <div class="pcard-dado-sub suite-time-container" style="display: none;"><i class="bi bi-clock-history" aria-hidden="true"></i><span class="suite-time-text"></span></div>
+                </div>
+                <div class="pcard-dado pcard-idade ${faixaIdade}" title="Aberto em ${abert || '—'}">
+                    <span class="pcard-dado-rot">Aberto há</span>
+                    <span class="pcard-dias">${dias === "" ? '—' : dias}<small>${dias === 1 ? 'dia' : 'dias'}</small></span>
+                    <span class="pcard-dado-sub">${abert || '—'}</span>
+                </div>
+            </div>
+            <div class="pcard-acoes proc-acoes">${btnDetalhes}${btnSuite}${window.GecopeTratativas ? GecopeTratativas.botaoHTML(d) : ''}</div>
+            ${apensosHTML}
+        </article>`);
     });
+    if (!rows.length) {
+        groupedHTML.push(`
+        <div class="pmesa-vazio">
+            <i class="bi bi-inbox" aria-hidden="true"></i>
+            <b>Nenhum processo nesta fila</b>
+            <span>Confira os filtros e a busca acima, ou escolha outra fila no menu.</span>
+        </div>`);
+    }
     mt.body.innerHTML = groupedHTML.join("");
+    atualizarRodapeProcessos();
     try { if (rows.some(r => r.codigoObra)) agendarPrecargaFichaObra(); } catch (e) { /* pré-carga é só um adiantamento */ }
 
     // SweetAlert para definir Meta
@@ -5633,7 +5824,7 @@ function atualizarTabelaSuite(rows) {
     if (!rows || rows.length === 0) return;
 
     const trPorNumero = new Map();
-    document.querySelectorAll('tr[data-numero]').forEach(tr => {
+    document.querySelectorAll('#meetingTableBody [data-numero]').forEach(tr => {
         trPorNumero.set(tr.getAttribute('data-numero'), tr);
     });
 
@@ -5661,7 +5852,7 @@ function atualizarTabelaSuite(rows) {
         if (d.suite_data_chegada) {
             const diffDays = Math.floor((Date.now() - new Date(d.suite_data_chegada).getTime()) / 86400000);
             suiteTimeText.textContent = diffDays > 0 ? `${diffDays} dia${diffDays > 1 ? 's' : ''}` : "Hoje";
-            suiteTime.style.display = 'block';
+            suiteTime.style.display = ''; // volta ao inline-flex do CSS, que dá o espaço entre ícone e número
 
             const ehFiscal = stTxt.includes('ANÁLISE FISCAL') || stTxt.includes('REANÁLISE FISCAL');
             if (['GECOPE', 'GECOP'].includes(sigla) && ehFiscal) {
@@ -5845,8 +6036,19 @@ const PROC_ATALHOS_STATUS = {
     analise: ["ANÁLISE FISCAL"],
     reanalise: ["DEVOLVIDO P/ REANÁLISE FISCAL"]
 };
+// "Com a GECOPE": os status da escala de statusPriority() de 0 a 5 (diligência, em análise/
+// reanálise, aguardando análise/reanálise/aprovação). É calculado a partir dos status
+// existentes, porque a lista de status vem do banco.
+const ehStatusGecope = st => statusPriority(st) <= 5;
+function listaStatusDoAtalho(chave) {
+    if (chave !== 'gecope') return PROC_ATALHOS_STATUS[chave] || null;
+    const vistos = new Set();
+    (window.allData || []).forEach(d => { const st = (d.status || '').toString().toUpperCase().trim(); if (st && ehStatusGecope(st)) vistos.add(st); });
+    return Array.from(vistos);
+}
 const PROC_ATALHOS_TITULO = {
     todos: ['Processos', 'bi-pin-angle-fill'],
+    gecope: ['Processos com a GECOPE', 'bi-person-workspace'],
     fiscal: ['Processos com o fiscal (análise fiscal + reanálise fiscal)', 'bi-clipboard-check'],
     analise: ['Análise fiscal', 'bi-check2-circle'],
     reanalise: ['Reanálise fiscal', 'bi-calendar-event']
@@ -5855,15 +6057,11 @@ const PROC_ATALHOS_TITULO = {
 // Atalho "Prazo vencido" da faixa de números: independe do status (liga/desliga sozinho).
 // Ver modules/processos/tratativas.js.
 let _trtSoVencidos = false;
-function alternarFiltroTratativasVencidas() {
-    _trtSoVencidos = !_trtSoVencidos;
-    updateReuniao();
-}
 function limparFiltroTratativasVencidas() { _trtSoVencidos = false; }
 
 function filtrarProcessosPorStatus(chave) {
     if (chave === 'todos') _trtSoVencidos = false;
-    const alvo = PROC_ATALHOS_STATUS[chave];
+    const alvo = listaStatusDoAtalho(chave);
     const sel = document.getElementById('meetingStatusSelect');
     if (!sel) return;
     Array.from(sel.options).forEach(o => {
@@ -5878,7 +6076,106 @@ function filtrarProcessosPorStatus(chave) {
 function abrirDistribuicaoFiscalAtual() {
     const chave = document.querySelector('.proc-strip-item.active')?.dataset.atalho || 'todos';
     const [titulo, icone] = PROC_ATALHOS_TITULO[chave] || PROC_ATALHOS_TITULO.todos;
-    abrirBreakdownFiscal(PROC_ATALHOS_STATUS[chave], titulo, icone);
+    abrirBreakdownFiscal(listaStatusDoAtalho(chave), titulo, icone);
+}
+
+// Menu de filas (mesa de trabalho): cada fila de "Em tramitação" é um recorte exclusivo.
+// Vindo de Aprovados/Arquivados/Atas, volta primeiro para Em tramitação.
+function abrirFilaProcessos(chave) {
+    const painelTrt = window.GecopeTratativasPainel && GecopeTratativasPainel.visivel;
+    if (window.currentProcessesTab !== 'ativos' || painelTrt) switchProcessTab('ativos');
+    if (chave === 'trt-vencido') {
+        const ligar = !_trtSoVencidos;
+        filtrarProcessosPorStatus('todos');   // limpa o status (e o próprio atalho)
+        if (ligar) { _trtSoVencidos = true; updateReuniao(); }
+        return;
+    }
+    _trtSoVencidos = false;
+    filtrarProcessosPorStatus(chave);
+}
+window.abrirFilaProcessos = abrirFilaProcessos;
+
+// Menu de filas recolhível: vira uma coluna estreita só com ícones, dando mais espaço à lista.
+const CHAVE_MENU_FILAS = 'gecope.processos.menuRecolhido';
+function aplicarMenuFilas(recolhido) {
+    const mesa = document.getElementById('proc-mesa');
+    const btn = document.getElementById('btn-recolher-filas');
+    if (!mesa) return;
+    mesa.classList.toggle('is-menu-recolhido', recolhido);
+    if (btn) {
+        btn.setAttribute('aria-expanded', String(!recolhido));
+        btn.title = recolhido ? 'Expandir o menu' : 'Recolher o menu';
+    }
+}
+function alternarMenuFilas() {
+    const recolhido = !document.getElementById('proc-mesa')?.classList.contains('is-menu-recolhido');
+    aplicarMenuFilas(recolhido);
+    try { localStorage.setItem(CHAVE_MENU_FILAS, recolhido ? '1' : '0'); } catch (e) { /* modo privado */ }
+}
+window.alternarMenuFilas = alternarMenuFilas;
+try { aplicarMenuFilas(localStorage.getItem(CHAVE_MENU_FILAS) === '1'); } catch (e) { /* sem localStorage */ }
+
+function limparOrdenacaoProcessos() {
+    currentSort.splice(0);   // mesmo array de window.currentSort
+    updateReuniao();
+}
+window.limparOrdenacaoProcessos = limparOrdenacaoProcessos;
+
+// Cabeçalho da área principal: diz em que fila o usuário está e o que ela significa.
+const PROC_CABECALHO_FILA = {
+    todos: ['Todos os processos', 'Tudo o que ainda não foi aprovado nem arquivado.'],
+    gecope: ['Com a GECOPE', 'Dependem da equipe agora: em análise, em reanálise, aguardando e diligência.'],
+    fiscal: ['Com a Fiscalização', 'Aguardando análise ou correção do fiscal antes de voltar à GECOPE.'],
+    reanalise: ['Reanálise fiscal', 'Devolvidos ao fiscal para correção.'],
+    analise: ['Análise fiscal', 'Ainda em análise pelo fiscal, antes de chegar à GECOPE.'],
+    'trt-vencido': ['Prazo do fiscal vencido', 'A Fiscalização não cumpriu o prazo combinado nas tratativas com a GECOPE.'],
+    personalizado: ['Recorte personalizado', 'Situações escolhidas no filtro de status.'],
+};
+// Resumo ao lado do título: o que está na lista agora (já com busca e filtros aplicados).
+// Metas atrasadas só faz sentido em Em tramitação (aprovado conta como "Cumprido").
+function atualizarPulsoMesa(rows) {
+    const el = document.getElementById('pmesa-pulso');
+    if (!el) return;
+    const lista = rows || [];
+    const emTramitacao = (window.currentProcessesTab || 'ativos') === 'ativos';
+    let atrasadas = 0, prioritarios = 0, maisAntigo = null;
+    lista.forEach(d => {
+        if (emTramitacao && getMetaSt(d) === 'Atrasado') atrasadas++;
+        if (d.prioritario) prioritarios++;
+        if (d.dataAbertura instanceof Date && !isNaN(d.dataAbertura)) {
+            const dias = Math.floor((Date.now() - d.dataAbertura) / 86400000);
+            if (maisAntigo === null || dias > maisAntigo) maisAntigo = dias;
+        }
+    });
+    const item = (valor, rotulo, cls, icone) => `<div class="pmesa-pulso-item${cls ? ' ' + cls : ''}">
+        <span class="pmesa-pulso-val">${icone ? `<i class="bi ${icone}" aria-hidden="true"></i>` : ''}${valor}</span>
+        <span class="pmesa-pulso-rot">${rotulo}</span></div>`;
+    el.innerHTML = item(lista.length, lista.length === 1 ? 'processo' : 'processos', 'is-total')
+        + (emTramitacao ? item(atrasadas, atrasadas === 1 ? 'meta atrasada' : 'metas atrasadas', atrasadas ? 'is-alerta' : 'is-zero', 'bi-alarm') : '')
+        + item(prioritarios, prioritarios === 1 ? 'prioritário' : 'prioritários', prioritarios ? 'is-prior' : 'is-zero', 'bi-star-fill')
+        + (maisAntigo === null ? '' : item(`${maisAntigo}<small>dias</small>`, 'mais antigo', 'is-idade ' + FX_FAIXAS_DIAS[FX_FAIXAS_DIAS.findIndex(f => maisAntigo <= f.ate)].cls, 'bi-hourglass-split'));
+}
+
+function atualizarCabecalhoMesa(atalhoAtivo) {
+    const el = id => document.getElementById(id);
+    if (!el('pmesa-titulo')) return;
+    const aba = window.currentProcessesTab;
+    let sobre = 'Em tramitação', titulo, desc;
+    if (aba === 'aprovados') {
+        sobre = 'Concluídos';
+        titulo = 'Aprovados';
+        desc = 'Aprovados pela GECOPE. O alerta indica processo tramitando em setor de risco de retorno para diligência.';
+    } else if (aba === 'arquivados') {
+        sobre = 'Encerrados';
+        titulo = 'Arquivados';
+        desc = 'Processos arquivados, para consulta.';
+    } else {
+        const chave = _trtSoVencidos ? 'trt-vencido' : (atalhoAtivo || 'personalizado');
+        [titulo, desc] = PROC_CABECALHO_FILA[chave] || PROC_CABECALHO_FILA.personalizado;
+    }
+    el('pmesa-sobre').textContent = sobre;
+    el('pmesa-titulo').textContent = titulo;
+    el('pmesa-desc').textContent = desc;
 }
 
 function _selecaoMultiProcessos(sel) {
@@ -5936,12 +6233,14 @@ function atualizarEstadoFiltrosProcessos() {
     if (status.todas || status.opcoes.length === 0) ativo = 'todos';
     else {
         const marcados = status.marcadas.map(o => o.value.toUpperCase().trim()).sort().join('|');
-        Object.entries(PROC_ATALHOS_STATUS).forEach(([k, v]) => {
-            if (v && [...v].sort().join('|') === marcados) ativo = k;
+        Object.keys(PROC_ATALHOS_STATUS).concat('gecope').forEach(k => {
+            const v = listaStatusDoAtalho(k);
+            if (v && v.length && [...v].sort().join('|') === marcados) ativo = k;
         });
     }
+    atualizarCabecalhoMesa(ativo);
     document.querySelectorAll('.proc-strip-item').forEach(b => {
-        const on = b.dataset.atalho === 'trt-vencido' ? _trtSoVencidos : b.dataset.atalho === ativo;
+        const on = b.dataset.atalho === 'trt-vencido' ? _trtSoVencidos : (!_trtSoVencidos && b.dataset.atalho === ativo);
         b.classList.toggle('active', on);
         b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });

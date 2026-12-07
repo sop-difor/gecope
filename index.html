@@ -24,6 +24,7 @@
     <link rel="stylesheet" href="modules/curva-abc/comparacao.css">
     <link rel="stylesheet" href="modules/processos/tratativas.css">
     <link rel="stylesheet" href="modules/processos/tratativas-painel.css">
+    <link rel="stylesheet" href="modules/processos/mesa.css">
 
     <!-- Scripts Críticos e Bibliotecas (Mantidos) -->
     <link rel="preconnect" href="https://qexdnxqmiaarzwwwrcor.supabase.co" crossorigin>
@@ -343,23 +344,6 @@
                 <span class="gc-trilha-sep" aria-hidden="true">/</span>
                 <h1 class="gc-trilha-atual" id="cb-titulo"></h1>
                 <span class="cb-base-info"><span class="panel-tag-dot"></span><span id="cb-base">Base atualizada em —</span></span>
-                <!-- Abas de página do módulo Processos: centralizadas na trilha (só aparecem com body.modo-processos) -->
-                <div class="proc-tabs" id="process-tab-nav" role="group" aria-label="Processos por situação">
-                    <button type="button" class="proc-tab active" id="btn-tab-ativos"
-                        onclick="switchProcessTab('ativos')">Em tramitação <span class="proc-tab-n" id="n-tab-ativos">0</span></button>
-                    <button type="button" class="proc-tab" id="btn-tab-aprovados"
-                        onclick="switchProcessTab('aprovados')">Aprovados <span class="proc-tab-n" id="n-tab-aprovados">0</span><span
-                            id="badge-alerta-aprovados" class="badge-alerta-aba" style="display:none;"
-                            title=""><i class="bi bi-exclamation-triangle-fill"></i> <span></span></span>
-                    </button>
-                    <button type="button" class="proc-tab" id="btn-tab-arquivados"
-                        onclick="switchProcessTab('arquivados')">Arquivados <span class="proc-tab-n" id="n-tab-arquivados">0</span></button>
-                    <!-- Painel geral das Tratativas com a Fiscalização (modules/processos/tratativas-painel.js).
-                         Escondido até a tabela existir no banco; o número é de processos com prazo vencido. -->
-                    <button type="button" class="proc-tab proc-tab-trt" id="btn-tab-tratativas" hidden
-                        onclick="GecopeTratativasPainel.mostrar()" title="Painel de acompanhamento das tratativas com a Fiscalização">
-                        <i class="bi bi-journal-text" aria-hidden="true"></i> Atas <span class="proc-tab-n is-alerta" id="n-tab-tratativas" hidden>0</span></button>
-                </div>
             </nav>
 
 
@@ -2187,154 +2171,192 @@
                 <!-- PAINEL DE PROCESSOS -->
                 <div class="tab-pane fade" id="pane-reuniao" role="tabpanel">
 
-                    <div class="pt-0 pb-4">
-                        <div class="gc-page-head">
-                            <div class="proc-tabs-row">
+                    <!-- Mesa de trabalho de Processos (dez/2026): menu de FILAS à esquerda e a lista em
+                         cartões à direita. Estilos em modules/processos/mesa.css. Os ids dos botões e
+                         contadores são os mesmos de antes (switchProcessTab, filtrarProcessosPorStatus,
+                         tratativas-painel.js e auth.js dependem deles). -->
+                    <div class="pmesa" id="proc-mesa" data-aba="ativos">
 
-                                <button type="button" id="btn-filtro-alerta-diligencia" class="btn-filtro-alerta"
-                                    style="display:none;" onclick="toggleFiltroAlertaDiligencia()">
-                                    <i class="bi bi-exclamation-triangle-fill"></i> Somente com alerta de retorno
-                                    (<span id="contador-filtro-alerta">0</span>)
+                        <aside class="pmesa-filas" aria-label="Filas de processos">
+                            <div class="pmesa-filas-cab">
+                                <span class="pmesa-filas-tit">Filas</span>
+                                <button type="button" class="pmesa-recolher" id="btn-recolher-filas" onclick="alternarMenuFilas()"
+                                    aria-expanded="true" aria-controls="process-tab-nav" title="Recolher o menu">
+                                    <i class="bi bi-chevron-double-left" aria-hidden="true"></i>
                                 </button>
                             </div>
-                            <div class="gc-page-head-actions">
-                                <button type="button" class="btn btn-outline-success fw-bold"
-                                    style="font-size: 0.85rem; height: 40px;"
-                                    onmouseenter="prefetchPagina('cronograma.html?embed=1')"
-                                    onclick="showPane('pane-cronograma')">
-                                    <i class="bi bi-kanban me-1" style="display:inline-block; transform: scaleY(-1);"></i> Atividades
+                            <nav class="pmesa-nav" id="process-tab-nav" aria-label="Processos por situação">
+                                <button type="button" class="pmesa-fila active" id="btn-tab-ativos" onclick="switchProcessTab('ativos')" title="Em tramitação">
+                                    <i class="bi bi-arrow-repeat" aria-hidden="true"></i><span class="pmesa-fila-rot">Em tramitação</span>
+                                    <span class="proc-tab-n" id="n-tab-ativos">0</span>
                                 </button>
-                                <button type="button" class="btn btn-success fw-bold admin-only"
-                                    style="font-size: 0.85rem; height: 40px;"
-                                    data-bs-toggle="modal" data-bs-target="#modalCadastro">
-                                    <i class="bi bi-plus-lg me-1"></i> Novo Processo
-                                </button>
-                            </div>
-                        </div>
-
-                        <!-- Aba "Tratativas": painel geral (modules/processos/tratativas-painel.js). Enquanto
-                             ela está aberta, #pane-reuniao.is-painel-trt esconde faixa, filtros e tabela. -->
-                        <div id="proc-painel-trt" hidden></div>
-
-                        <div class="proc-strip" role="group" aria-label="Resumo por situação">
-                            <button type="button" class="proc-strip-item is-todos active" data-atalho="todos" aria-pressed="true" onclick="filtrarProcessosPorStatus('todos')">
-                                <span class="proc-strip-rot">Todos</span><b id="card_proc_total">0</b>
-                            </button>
-                            <button type="button" class="proc-strip-item is-fiscal" data-atalho="fiscal" aria-pressed="false" onclick="filtrarProcessosPorStatus('fiscal')">
-                                <span class="proc-strip-rot">Fiscalização</span><b id="card_proc_andamento">0</b>
-                            </button>
-                            <button type="button" class="proc-strip-item is-analise" data-atalho="analise" aria-pressed="false" onclick="filtrarProcessosPorStatus('analise')">
-                                <span class="proc-strip-rot">Análise Fiscal</span><b id="card_proc_aprovados">0</b>
-                            </button>
-                            <button type="button" class="proc-strip-item is-reanalise" data-atalho="reanalise" aria-pressed="false" onclick="filtrarProcessosPorStatus('reanalise')">
-                                <span class="proc-strip-rot">Reanálise Fiscal</span><b id="card_proc_dias">0</b>
-                            </button>
-                            <button type="button" class="proc-strip-item is-trt-vencido" id="proc-strip-trt-vencido" data-atalho="trt-vencido" aria-pressed="false" hidden onclick="alternarFiltroTratativasVencidas()" title="Processos em que a Fiscalização não cumpriu o prazo combinado com a GECOPE (Tratativas)">
-                                <span class="proc-strip-rot">Prazo da Fiscalização vencido</span><b id="card_proc_trt_vencido">0</b>
-                            </button>
-                            <button type="button" class="proc-strip-dist fiscal-no-breakdown" title="Ver a distribuição por fiscal do recorte escolhido" onclick="abrirDistribuicaoFiscalAtual()">
-                                <i class="bi bi-bar-chart-line"></i> Por fiscal
-                            </button>
-                        </div>
-
-                        <!-- NAVEGAÇÃO POR ABAS (3 PÁGINAS) — pill segmentado -->
-
-                        <section class="proc-toolbar" aria-label="Filtros de processos">
-                            <div class="proc-toolbar-row">
-                                <div class="proc-toolbar-search">
-                                    <i class="bi bi-search proc-toolbar-search-icon" aria-hidden="true"></i>
-                                    <input type="text" class="form-control" id="meetingSearch" aria-label="Buscar processos"
-                                        placeholder="Buscar por processo, descrição, analista, fiscal ou status">
-                                </div>
-                                <div class="proc-toolbar-field">
-                                    <label class="proc-toolbar-label" for="meetingStatusSelect">Status</label>
-                                    <select class="form-select" id="meetingStatusSelect"></select>
-                                </div>
-                                <!-- Distrito Operacional: multisseleção em cascata com Fiscal — ao escolher um distrito,
-                                     a lista de fiscais mostra só quem tem processo nele (modules/processos/processos.js,
-                                     sincronizarFiscaisComDistrito). -->
-                                <div class="proc-toolbar-field">
-                                    <label class="proc-toolbar-label" for="meetingDistritoSelect">Distrito</label>
-                                    <select class="form-select" id="meetingDistritoSelect"></select>
-                                </div>
-                                <div class="proc-toolbar-field">
-                                    <label class="proc-toolbar-label" for="meetingFiscalSelect">Fiscal</label>
-                                    <select class="form-select" id="meetingFiscalSelect"></select>
-                                </div>
-                                <div class="dropdown proc-toolbar-more">
-                                    <button type="button" class="btn proc-toolbar-btn dropdown-toggle" id="btn-mais-filtros"
-                                        data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
-                                        <i class="bi bi-sliders2"></i> Mais filtros
-                                        <span class="proc-toolbar-count" id="mais-filtros-contagem" hidden>0</span>
+                                <div class="pmesa-sub proc-strip" role="group" aria-label="Recortes de Em tramitação">
+                                    <button type="button" class="pmesa-subfila proc-strip-item is-todos active" data-atalho="todos" aria-pressed="true" onclick="abrirFilaProcessos('todos')">
+                                        <span class="proc-strip-rot">Todos</span><b id="card_proc_total">0</b>
                                     </button>
-                                    <div class="dropdown-menu dropdown-menu-end proc-more-menu">
-                                        <div class="proc-more-field">
-                                            <label class="proc-toolbar-label" for="meetingMetaSelect">Metas</label>
-                                            <select class="form-select" id="meetingMetaSelect">
-                                                <option value="">Todos</option>
-                                                <option value="Cumprido">Cumprido</option>
-                                                <option value="No prazo">No prazo</option>
-                                                <option value="Atrasado">Atrasado</option>
-                                                <option value="Sem meta">Sem meta</option>
-                                            </select>
+                                    <button type="button" class="pmesa-subfila proc-strip-item is-gecope" data-atalho="gecope" aria-pressed="false" onclick="abrirFilaProcessos('gecope')" title="Em análise, reanálise, aguardando análise/reanálise/aprovação e diligência">
+                                        <span class="proc-strip-rot">Com a GECOPE</span><b id="card_proc_gecope">0</b>
+                                    </button>
+                                    <button type="button" class="pmesa-subfila proc-strip-item is-fiscal" data-atalho="fiscal" aria-pressed="false" onclick="abrirFilaProcessos('fiscal')">
+                                        <span class="proc-strip-rot">Com a Fiscalização</span><b id="card_proc_andamento">0</b>
+                                    </button>
+                                    <button type="button" class="pmesa-subfila proc-strip-item is-reanalise is-nivel2" data-atalho="reanalise" aria-pressed="false" onclick="abrirFilaProcessos('reanalise')">
+                                        <span class="proc-strip-rot">Reanálise fiscal</span><b id="card_proc_dias">0</b>
+                                    </button>
+                                    <button type="button" class="pmesa-subfila proc-strip-item is-analise is-nivel2" data-atalho="analise" aria-pressed="false" onclick="abrirFilaProcessos('analise')">
+                                        <span class="proc-strip-rot">Análise fiscal</span><b id="card_proc_aprovados">0</b>
+                                    </button>
+                                    <button type="button" class="pmesa-subfila proc-strip-item is-trt-vencido" id="proc-strip-trt-vencido" data-atalho="trt-vencido" aria-pressed="false" hidden onclick="abrirFilaProcessos('trt-vencido')" title="Processos em que a Fiscalização não cumpriu o prazo combinado com a GECOPE (Tratativas)">
+                                        <span class="proc-strip-rot">Prazo do fiscal vencido</span><b id="card_proc_trt_vencido">0</b>
+                                    </button>
+                                </div>
+                                <button type="button" class="pmesa-fila" id="btn-tab-aprovados" onclick="switchProcessTab('aprovados')" title="Aprovados">
+                                    <i class="bi bi-patch-check" aria-hidden="true"></i><span class="pmesa-fila-rot">Aprovados</span>
+                                    <span id="badge-alerta-aprovados" class="badge-alerta-aba" style="display:none;" title=""><i class="bi bi-exclamation-triangle-fill"></i> <span></span></span>
+                                    <span class="proc-tab-n" id="n-tab-aprovados">0</span>
+                                </button>
+                                <button type="button" class="pmesa-fila" id="btn-tab-arquivados" onclick="switchProcessTab('arquivados')" title="Arquivados">
+                                    <i class="bi bi-archive" aria-hidden="true"></i><span class="pmesa-fila-rot">Arquivados</span>
+                                    <span class="proc-tab-n" id="n-tab-arquivados">0</span>
+                                </button>
+                                <!-- Painel geral das Tratativas com a Fiscalização (modules/processos/tratativas-painel.js).
+                                     Escondido até a tabela existir no banco; o número é de processos com prazo vencido. -->
+                                <button type="button" class="pmesa-fila proc-tab-trt" id="btn-tab-tratativas" hidden
+                                    onclick="GecopeTratativasPainel.mostrar()" title="Atas: acompanhamento das tratativas com a Fiscalização">
+                                    <i class="bi bi-journal-text" aria-hidden="true"></i><span class="pmesa-fila-rot">Atas</span>
+                                    <span class="proc-tab-n is-alerta" id="n-tab-tratativas" hidden>0</span>
+                                </button>
+                            </nav>
+                            <div class="pmesa-filas-rodape">
+                                <button type="button" class="pmesa-link proc-strip-dist fiscal-no-breakdown" title="Ver a distribuição por fiscal do recorte escolhido" onclick="abrirDistribuicaoFiscalAtual()">
+                                    <i class="bi bi-bar-chart-line" aria-hidden="true"></i><span class="pmesa-link-rot">Distribuição por fiscal</span>
+                                </button>
+                                <button type="button" class="pmesa-link" onmouseenter="prefetchPagina('cronograma.html?embed=1')" onclick="showPane('pane-cronograma')" title="Atividades da equipe">
+                                    <i class="bi bi-kanban" aria-hidden="true" style="display:inline-block; transform: scaleY(-1);"></i><span class="pmesa-link-rot">Atividades da equipe</span>
+                                </button>
+                            </div>
+                        </aside>
+
+                        <section class="pmesa-main">
+                            <header class="pmesa-cab">
+                                <div class="pmesa-cab-txt">
+                                    <div class="pmesa-cab-sobre" id="pmesa-sobre">Em tramitação</div>
+                                    <h2 class="pmesa-cab-titulo" id="pmesa-titulo">Todos os processos</h2>
+                                    <p class="pmesa-cab-desc" id="pmesa-desc">Tudo o que ainda não foi aprovado nem arquivado.</p>
+                                </div>
+                                <div class="pmesa-cab-acoes">
+                                    <!-- Resumo do que está na lista agora (atualizarPulsoMesa, processos.js) -->
+                                    <div class="pmesa-pulso" id="pmesa-pulso" aria-live="polite"></div>
+                                    <div class="proc-tabs-row">
+                                        <button type="button" id="btn-filtro-alerta-diligencia" class="btn-filtro-alerta"
+                                            style="display:none;" onclick="toggleFiltroAlertaDiligencia()">
+                                            <i class="bi bi-exclamation-triangle-fill"></i> Somente com alerta de retorno
+                                            (<span id="contador-filtro-alerta">0</span>)
+                                        </button>
+                                    </div>
+                                    <button type="button" class="btn btn-success fw-bold admin-only pmesa-btn-novo"
+                                        data-bs-toggle="modal" data-bs-target="#modalCadastro">
+                                        <i class="bi bi-plus-lg me-1"></i> Novo processo
+                                    </button>
+                                </div>
+                            </header>
+
+                            <!-- Aba "Tratativas": painel geral (modules/processos/tratativas-painel.js). Enquanto
+                                 ela está aberta, #pane-reuniao.is-painel-trt esconde filtros e lista. -->
+                            <div id="proc-painel-trt" hidden></div>
+
+                            <section class="proc-toolbar" aria-label="Filtros de processos">
+                                <div class="proc-toolbar-row">
+                                    <div class="proc-toolbar-search">
+                                        <label class="proc-toolbar-label" for="meetingSearch">Buscar</label>
+                                        <i class="bi bi-search proc-toolbar-search-icon" aria-hidden="true"></i>
+                                        <input type="text" class="form-control" id="meetingSearch" aria-label="Buscar processos"
+                                            placeholder="Buscar por processo, descrição, analista, fiscal ou status">
+                                    </div>
+                                    <div class="proc-toolbar-field">
+                                        <label class="proc-toolbar-label" for="meetingStatusSelect">Status</label>
+                                        <select class="form-select" id="meetingStatusSelect"></select>
+                                    </div>
+                                    <!-- Distrito Operacional: multisseleção em cascata com Fiscal — ao escolher um distrito,
+                                         a lista de fiscais mostra só quem tem processo nele (modules/processos/processos.js,
+                                         sincronizarFiscaisComDistrito). -->
+                                    <div class="proc-toolbar-field">
+                                        <label class="proc-toolbar-label" for="meetingDistritoSelect">Distrito</label>
+                                        <select class="form-select" id="meetingDistritoSelect"></select>
+                                    </div>
+                                    <div class="proc-toolbar-field">
+                                        <label class="proc-toolbar-label" for="meetingFiscalSelect">Fiscal</label>
+                                        <select class="form-select" id="meetingFiscalSelect"></select>
+                                    </div>
+                                    <div class="dropdown proc-toolbar-more">
+                                        <button type="button" class="btn proc-toolbar-btn dropdown-toggle" id="btn-mais-filtros"
+                                            data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                                            <i class="bi bi-sliders2"></i> Mais filtros
+                                            <span class="proc-toolbar-count" id="mais-filtros-contagem" hidden>0</span>
+                                        </button>
+                                        <div class="dropdown-menu dropdown-menu-end proc-more-menu">
+                                            <div class="proc-more-field">
+                                                <label class="proc-toolbar-label" for="meetingMetaSelect">Metas</label>
+                                                <select class="form-select" id="meetingMetaSelect">
+                                                    <option value="">Todos</option>
+                                                    <option value="Cumprido">Cumprido</option>
+                                                    <option value="No prazo">No prazo</option>
+                                                    <option value="Atrasado">Atrasado</option>
+                                                    <option value="Sem meta">Sem meta</option>
+                                                </select>
+                                            </div>
+                                            <div class="proc-more-field">
+                                                <label class="proc-toolbar-label" for="meetingPrioritarioSelect">Prioritário</label>
+                                                <select class="form-select" id="meetingPrioritarioSelect">
+                                                    <option value="">Todos</option>
+                                                    <option value="Sim">Prioritário</option>
+                                                    <option value="Não">Não prioritário</option>
+                                                </select>
+                                            </div>
+                                            <!-- Contratante e Contratada: multisseleção com busca, preenchida com os valores dos
+                                                 processos carregados (fillCommonStatusFilters, modules/processos/processos.js). -->
+                                            <div class="proc-more-field">
+                                                <label class="proc-toolbar-label" for="meetingContratanteSelect">Contratante</label>
+                                                <select class="form-select" id="meetingContratanteSelect"></select>
+                                            </div>
+                                            <div class="proc-more-field">
+                                                <label class="proc-toolbar-label" for="meetingContratadaSelect">Contratada</label>
+                                                <select class="form-select" id="meetingContratadaSelect"></select>
+                                            </div>
                                         </div>
-                                        <div class="proc-more-field">
-                                            <label class="proc-toolbar-label" for="meetingPrioritarioSelect">Prioritário</label>
-                                            <select class="form-select" id="meetingPrioritarioSelect">
-                                                <option value="">Todos</option>
-                                                <option value="Sim">Prioritário</option>
-                                                <option value="Não">Não prioritário</option>
-                                            </select>
-                                        </div>
-                                        <!-- Contratante e Contratada: multisseleção com busca, preenchida com os valores dos
-                                             processos carregados (fillCommonStatusFilters, modules/processos/processos.js). -->
-                                        <div class="proc-more-field">
-                                            <label class="proc-toolbar-label" for="meetingContratanteSelect">Contratante</label>
-                                            <select class="form-select" id="meetingContratanteSelect"></select>
-                                        </div>
-                                        <div class="proc-more-field">
-                                            <label class="proc-toolbar-label" for="meetingContratadaSelect">Contratada</label>
-                                            <select class="form-select" id="meetingContratadaSelect"></select>
+                                    </div>
+                                    <div class="dropdown proc-toolbar-export">
+                                        <button type="button" class="btn proc-toolbar-btn dropdown-toggle" id="btn-exportar-processos"
+                                            data-bs-toggle="dropdown" aria-expanded="false">
+                                            <i class="bi bi-download"></i> Exportar
+                                        </button>
+                                        <div class="dropdown-menu dropdown-menu-end">
+                                            <button type="button" class="dropdown-item" id="btn-reuniao-export" onclick="exportarProcessos()"
+                                                title="Exportar o resultado filtrado para Excel">
+                                                <i class="bi bi-file-earmark-excel me-2"></i>Excel
+                                            </button>
+                                            <button type="button" class="dropdown-item" id="btn-reuniao-pdf" onclick="exportarProcessosPDF()"
+                                                title="Exportar o resultado filtrado para PDF">
+                                                <i class="bi bi-file-earmark-pdf me-2"></i>PDF
+                                            </button>
                                         </div>
                                     </div>
                                 </div>
-                                <div class="dropdown proc-toolbar-export">
-                                    <button type="button" class="btn proc-toolbar-btn dropdown-toggle" id="btn-exportar-processos"
-                                        data-bs-toggle="dropdown" aria-expanded="false">
-                                        <i class="bi bi-download"></i> Exportar
-                                    </button>
-                                    <div class="dropdown-menu dropdown-menu-end">
-                                        <button type="button" class="dropdown-item" id="btn-reuniao-export" onclick="exportarProcessos()"
-                                            title="Exportar o resultado filtrado para Excel">
-                                            <i class="bi bi-file-earmark-excel me-2"></i>Excel
-                                        </button>
-                                        <button type="button" class="dropdown-item" id="btn-reuniao-pdf" onclick="exportarProcessosPDF()"
-                                            title="Exportar o resultado filtrado para PDF">
-                                            <i class="bi bi-file-earmark-pdf me-2"></i>PDF
-                                        </button>
-                                    </div>
+                                <div class="proc-chips-row">
+                                    <div class="proc-chips" id="proc-chips" hidden></div>
+                                    <button type="button" id="btn-reuniao-clear" class="visually-hidden" tabindex="-1" aria-hidden="true">Limpar</button>
                                 </div>
+                                <div class="pmesa-ordenar" id="proc-ordenar" role="toolbar" aria-label="Ordenar a lista"></div>
+                            </section>
+
+                            <div class="pmesa-lista-wrap">
+                                <div id="meetingTableBody" class="pmesa-lista"></div>
                             </div>
-                            <div class="proc-chips-row">
-                                <div class="proc-chips" id="proc-chips" hidden></div>
-                                <button type="button" id="btn-reuniao-clear" class="visually-hidden" tabindex="-1" aria-hidden="true">Limpar</button>
+
+                            <div class="footer-note pmesa-rodape">
+                                <span id="meetingFooterNote" class="proc-table-footer-pill">Carregando dados...</span>
                             </div>
                         </section>
-
-                        <div class="proc-table-wrap">
-                            <table class="table align-middle mb-0 w-100">
-                                <thead></thead>
-                                <tbody id="meetingTableBody" class="border-top-0"></tbody>
-                            </table>
-                        </div>
-
-                        <div class="footer-note mt-3 d-flex justify-content-between align-items-center">
-                            <span id="meetingFooterNote" class="proc-table-footer-pill">Carregando
-                                dados...</span>
-                            <small class="text-muted fst-italic">Utilize os filtros acima para refinar a
-                                busca.</small>
-                        </div>
-
                     </div>
                 </div>
 

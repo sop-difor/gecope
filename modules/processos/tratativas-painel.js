@@ -612,6 +612,14 @@
         ['btn-tab-ativos', 'btn-tab-aprovados', 'btn-tab-arquivados'].forEach(id => document.getElementById(id)?.classList.remove('active'));
         document.getElementById('btn-tab-tratativas')?.classList.add('active');
         pane.classList.add('is-painel-trt');
+        // Mesa de trabalho (mesa.css): marca a fila "Atas" e ajusta o cabeçalho da área principal.
+        const mesa = document.getElementById('proc-mesa');
+        if (mesa) mesa.dataset.aba = 'atas';
+        [['pmesa-sobre', 'Acompanhamento'], ['pmesa-titulo', 'Atas e tratativas'],
+         ['pmesa-desc', 'Prazos combinados com a Fiscalização e o que já venceu.']].forEach(([id, txt]) => {
+            const t = document.getElementById(id);
+            if (t) t.textContent = txt;
+        });
         el.hidden = false;
         render();
         // Dados com mais de 1 minuto são buscados de novo ao abrir a aba.
@@ -624,6 +632,8 @@
     function esconder() {
         P.visivel = false;
         document.getElementById('pane-reuniao')?.classList.remove('is-painel-trt');
+        const mesa = document.getElementById('proc-mesa');
+        if (mesa && mesa.dataset.aba === 'atas') mesa.dataset.aba = window.currentProcessesTab || 'ativos';
         document.getElementById('btn-tab-tratativas')?.classList.remove('active');
         const el = raiz();
         if (el) el.hidden = true;
