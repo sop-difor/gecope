@@ -3592,10 +3592,12 @@ async function carregarHistoricoPrioridades(processoStr) {
 }
 
 // Configuração dos itens Sim/Não do checklist (chave do radio -> coluna no banco)
+// exigidoSupressao: true -> único(s) item(ns) cobrado(s) quando o processo é apenas de
+// supressão (sem acréscimo); os demais ficam N/A nesse caso (ver contratos.js).
 const CHECKLIST_ADITIVO_ITENS = [
-    { key: 'chk_planilha', campo: 'planilha_orcamentaria_validada', obsCampo: 'planilha_orcamentaria_obs', label: 'Planilha Orçamentária Validada', obrigatorio: 'sempre' },
+    { key: 'chk_planilha', campo: 'planilha_orcamentaria_validada', obsCampo: 'planilha_orcamentaria_obs', label: 'Planilha Orçamentária Validada', obrigatorio: 'sempre', exigidoSupressao: true },
     { key: 'chk_memoria', campo: 'memoria_calculo', obsCampo: 'memoria_calculo_obs', label: 'Memória de Cálculo', obrigatorio: 'sempre' },
-    { key: 'chk_parecer', campo: 'parecer_tecnico', obsCampo: 'parecer_tecnico_obs', label: 'Parecer Técnico', obrigatorio: 'sempre' },
+    { key: 'chk_parecer', campo: 'parecer_tecnico', obsCampo: 'parecer_tecnico_obs', label: 'Parecer Técnico', obrigatorio: 'sempre', exigidoSupressao: true },
     { key: 'chk_art_fiscalizacao', campo: 'art_fiscalizacao', obsCampo: 'art_fiscalizacao_obs', label: 'ART de Fiscalização', obrigatorio: 'primeiro_aditivo' },
     { key: 'chk_art_execucao', campo: 'art_execucao', obsCampo: 'art_execucao_obs', label: 'ART de Execução', obrigatorio: 'primeiro_aditivo' },
     { key: 'chk_portaria', campo: 'portaria_fiscalizacao', obsCampo: 'portaria_fiscalizacao_obs', label: 'Portaria de Fiscalização', obrigatorio: 'primeiro_aditivo' },

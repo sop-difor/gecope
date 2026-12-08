@@ -170,7 +170,7 @@ function gerarRelatorioChecklistAditivo(checklistId) {
 
     const conclusaoTxt = totalObservacoes > 0
         ? `Situação geral: <span class="st">pendente de saneamento</span>. Constatada(s) <b>${totalObservacoes} pendência(s)/observação(ões) no checklist</b> a serem sanadas antes do prosseguimento. Após regularização, retornar os autos à GECOPE para reanálise.`
-        : `Situação geral: <b>regular</b>. Não foram constatadas pendências na documentação mínima exigida para este aditivo (1º Aditivo: ${registro.eh_primeiro_aditivo ? 'Sim' : 'Não'}).`;
+        : `Situação geral: <b>regular</b>. Não foram constatadas pendências na documentação mínima exigida para este aditivo (${registro.apenas_supressao ? 'aditivo apenas de supressão' : `1º Aditivo: ${registro.eh_primeiro_aditivo ? 'Sim' : 'Não'}`}).`;
 
     const objeto = checklistAditivoState.descricao ? escapeHTML(checklistAditivoState.descricao) : '—';
     const analistaNome = escapeHTML((registro.autor_nome || '').toUpperCase());
@@ -335,28 +335,41 @@ function resetarFormChecklistAditivo() {
         const btn = document.getElementById(`${item.key}_obs_toggle`);
         if (btn) btn.innerHTML = '<i class="bi bi-chat-left-text me-1"></i>Adicionar observação';
     });
-    document.getElementById('chk_outros_obs_wrap').classList.add('d-none');
 }
 
-// Item 10 (Outros): diferente dos demais itens do checklist, a observação só faz
-// sentido quando a resposta é "Sim" (há outra documentação a comentar) — "Não" não
-// tem o que justificar, então a caixa de texto fica escondida nesse caso.
-function toggleOutrosChecklist() {
-    const wrap = document.getElementById('chk_outros_obs_wrap');
-    if (!wrap) return;
-    const checked = document.querySelector('input[name="chk_outros"]:checked');
-    const mostrar = !!checked && checked.value === 'sim';
-    wrap.classList.toggle('d-none', !mostrar);
-    if (!mostrar) {
-        const textarea = document.getElementById('chk_outros_obs');
-        if (textarea) textarea.value = '';
-    }
+// Processo "apenas de supressão": sem acréscimo e com supressão lançada. Lê os campos
+// de GERENCIAR PROCESSO na hora — a dupla GECOPE quando preenchida, senão a da
+// Fiscalização (o checklist pode ser aberto antes de a GECOPE lançar os valores).
+function processoEhApenasSupressao() {
+    const ler = id => {
+        const el = document.getElementById(id);
+        return el ? el.value.trim() : '';
+    };
+    const usaGecope = ler('det_acresc_g') || ler('det_supress_g');
+    const acresc = parseMoneyInput(ler(usaGecope ? 'det_acresc_g' : 'det_acresc_f'));
+    const supress = parseMoneyInput(ler(usaGecope ? 'det_supress_g' : 'det_supress_f'));
+    return Math.abs(acresc) < 0.005 && Math.abs(supress) >= 0.005;
+}
+
+// No modo "apenas supressão" só ficam visíveis Planilha Orçamentária Validada e Parecer
+// Técnico; o resto (incluindo "É o 1º Aditivo?") some e é gravado como N/A.
+function aplicarModoSupressaoChecklist(apenasSupressao) {
+    const form = document.getElementById('formChecklistAditivo');
+    if (!form) return;
+    form.querySelectorAll('.chk-so-acrescimo').forEach(el => { el.style.display = apenasSupressao ? 'none' : ''; });
+    const aviso = document.getElementById('chk_msg_supressao');
+    if (aviso) aviso.style.display = apenasSupressao ? '' : 'none';
+    if (apenasSupressao) document.getElementById('chk_grupo_primeiro_aditivo').classList.add('d-none');
 }
 
 function abrirModalChecklistAditivo(checklistIdParaVisualizar = null) {
     resetarFormChecklistAditivo();
 
     const modoLeitura = !!checklistIdParaVisualizar;
+    // Novo preenchimento: o modo vem dos valores atuais do processo. Visualização: o
+    // modo é o gravado no próprio checklist (ajustado em preencherFormChecklist).
+    checklistAditivoState.apenasSupressao = modoLeitura ? false : processoEhApenasSupressao();
+    aplicarModoSupressaoChecklist(checklistAditivoState.apenasSupressao);
     document.getElementById('chk_msg_readonly').style.display = modoLeitura ? '' : 'none';
     document.getElementById('chk_msg_obrigatorio').style.display = modoLeitura ? 'none' : '';
     document.getElementById('btn-finalizar-checklist').style.display = modoLeitura ? 'none' : '';
@@ -406,11 +419,7 @@ function preencherFormChecklist(registro, desabilitar) {
         }
     });
     toggleChecklistCondicional('chk_comp_propria', 'chk_comp_analiticas_wrap');
-
-    setRadio('chk_outros', registro.outros_flag);
-    const outros = document.getElementById('chk_outros_obs');
-    if (outros) outros.value = registro.outros_obs || '';
-    toggleOutrosChecklist();
+    aplicarModoSupressaoChecklist(!!registro.apenas_supressao);
 
     if (desabilitar) {
         const form = document.getElementById('formChecklistAditivo');
@@ -434,17 +443,23 @@ async function salvarChecklistAditivo() {
         if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     };
 
-    const primeiroAditivo = getRadioValue('chk_primeiro_aditivo');
-    if (!primeiroAditivo) {
-        focarEAlertar('Responda se é o 1º Aditivo deste processo.', 'chk_primeiro_aditivo_sim');
-        return;
+    const apenasSupressao = !!checklistAditivoState.apenasSupressao;
+
+    let ehPrimeiroAditivo = null;
+    if (!apenasSupressao) {
+        const primeiroAditivo = getRadioValue('chk_primeiro_aditivo');
+        if (!primeiroAditivo) {
+            focarEAlertar('Responda se é o 1º Aditivo deste processo.', 'chk_primeiro_aditivo_sim');
+            return;
+        }
+        ehPrimeiroAditivo = primeiroAditivo === 'sim';
     }
-    const ehPrimeiroAditivo = primeiroAditivo === 'sim';
 
     const payload = {
         processo_id: String(checklistAditivoState.processoId),
         processo_nup: checklistAditivoState.processoStr,
         eh_primeiro_aditivo: ehPrimeiroAditivo,
+        apenas_supressao: apenasSupressao,
         autor_nome: sessionStorage.getItem('sop_user_name') || 'Usuário Desconhecido',
         autor_email: getCurrentUserEmail()
     };
@@ -453,6 +468,12 @@ async function salvarChecklistAditivo() {
         const ehCondicionalPrimeiroAditivo = item.obrigatorio === 'primeiro_aditivo';
         const ehCondicionalCompPropria = item.obrigatorio === 'comp_propria';
 
+        // Apenas supressão: só Planilha Orçamentária e Parecer Técnico são cobrados.
+        if (apenasSupressao && !item.exigidoSupressao) {
+            payload[item.campo] = null;
+            if (item.obsCampo) payload[item.obsCampo] = null;
+            continue;
+        }
         if (ehCondicionalPrimeiroAditivo && !ehPrimeiroAditivo) {
             payload[item.campo] = null;
             if (item.obsCampo) payload[item.obsCampo] = null;
@@ -479,15 +500,6 @@ async function salvarChecklistAditivo() {
             payload[item.obsCampo] = (textarea && textarea.value.trim()) ? textarea.value.trim() : null;
         }
     }
-
-    const outrosValor = getRadioValue('chk_outros');
-    if (!outrosValor) {
-        focarEAlertar('Responda o item "Outros documentos relevantes não listados acima?" antes de finalizar o checklist.', 'chk_outros_sim');
-        return;
-    }
-    payload.outros_flag = outrosValor === 'sim';
-    const outros = document.getElementById('chk_outros_obs');
-    payload.outros_obs = (payload.outros_flag && outros && outros.value.trim()) ? outros.value.trim() : null;
 
     const btn = document.getElementById('btn-finalizar-checklist');
     btn.disabled = true;
@@ -521,6 +533,10 @@ function checklistValidoParaSalvar(statusFinal) {
     if (statusFinal !== 'AGUAR. APROVAÇÃO' && statusFinal !== 'APROVADO') return true;
     if (checklistAditivoState.sessionFinalized) return true;
     if (!checklistAditivoState.latestChecklist) return false;
+    // Checklist feito como "apenas supressão" não vale se o processo passou a ter
+    // acréscimo: a documentação exigida é maior. (O inverso não: um checklist
+    // completo já cobre Planilha e Parecer.)
+    if (checklistAditivoState.latestChecklist.apenas_supressao && !processoEhApenasSupressao()) return false;
 
     const elDevolucao = document.getElementById('det_data_devolucao');
     const isoDevolucao = elDevolucao ? dataParaISO(elDevolucao.value.trim()) : null;

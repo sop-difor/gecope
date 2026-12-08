@@ -49,6 +49,10 @@
   }
   function money(v) { return (v == null || !isFinite(v)) ? "—" : v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   function qty(v) { return (v == null || !isFinite(v)) ? "—" : v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+  /* Supressão é sempre exibida com sinal de menos: a planilha do SIGSOP traz o valor
+     positivo, e na tabela ele ficava indistinguível de um acréscimo. Só exibição —
+     o valor gravado/exportado continua o da planilha. */
+  function negSupr(v) { return (v == null || !isFinite(v) || v === 0) ? v : -Math.abs(v); }
   function pct(v) { return v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + "%"; }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]; }); }
   function erro(msg) { var e = $("cv-err"); e.innerHTML = msg; e.classList.add("on"); }
@@ -495,11 +499,11 @@
       { key: "un", title: "UN", cls: "cv-center", mostrar: true, render: function (x) { return '<td class="cv-center">' + esc(x.un) + '</td>'; } },
       { key: "qtd", title: "Qtd.", cls: "cv-num", mostrar: true, render: function (x) { return '<td class="cv-num">' + qty(x.qtdBase) + '</td>'; } },
       { key: "acrescQ", title: "Acresc.", cls: "cv-num", mostrar: mostrarAcresc, render: function (x) { return '<td class="cv-num">' + qty(x.acrescQ) + '</td>'; } },
-      { key: "suprQ", title: "Supr.", cls: "cv-num", mostrar: mostrarSupr, render: function (x) { return '<td class="cv-num">' + qty(x.suprQ) + '</td>'; } },
+      { key: "suprQ", title: "Supr.", cls: "cv-num", mostrar: mostrarSupr, render: function (x) { return '<td class="cv-num">' + qty(negSupr(x.suprQ)) + '</td>'; } },
       { key: "replanQ", title: "Replan.", cls: "cv-num", mostrar: true, render: function (x) { return '<td class="cv-num">' + qty(x.replanQ) + '</td>'; } },
       { key: "pu", title: "PU", cls: "cv-num", mostrar: true, render: function (x) { return '<td class="cv-num">' + money(x.pu) + '</td>'; } },
       { key: "vAcresc", title: "V. Acresc.", cls: "cv-num", mostrar: mostrarAcresc, render: function (x) { return '<td class="cv-num">' + money(x.vAcresc) + '</td>'; } },
-      { key: "vSupr", title: "V. Supr.", cls: "cv-num", mostrar: mostrarSupr, render: function (x) { return '<td class="cv-num">' + money(x.vSupr) + '</td>'; } },
+      { key: "vSupr", title: "V. Supr.", cls: "cv-num", mostrar: mostrarSupr, render: function (x) { return '<td class="cv-num">' + money(negSupr(x.vSupr)) + '</td>'; } },
       { key: "vReplan", title: "V. Replan.", cls: "cv-num", mostrar: true, render: function (x) { return '<td class="cv-num">' + money(x.vReplan) + '</td>'; } },
       { key: "pct", title: "%", cls: "cv-num", mostrar: false, render: function (x) { return '<td class="cv-num">' + pct(x.pctInd) + '</td>'; } },
       { key: "pctAcum", title: "% Acum.", cls: "cv-acum-col", mostrar: true, render: function (x) { return '<td class="cv-acum"><span class="fill ' + x.classe + '" style="width:' + x.pctAcum.toFixed(2) + '%"></span><span class="v">' + pct(x.pctAcum) + '</span></td>'; } },

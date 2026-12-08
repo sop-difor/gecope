@@ -230,7 +230,7 @@ body.theme-dark .pmesa.is-menu-recolhido .pmesa-fila .badge-alerta-aba { box-sha
 /* resumo ao vivo ao lado do título */
 .pmesa-pulso { display: flex; flex-wrap: wrap; align-items: stretch; row-gap: 8px; }
 .pmesa-pulso:empty { display: none; }
-.pmesa-pulso-item { display: flex; flex-direction: column; justify-content: center; padding: 2px 18px; line-height: 1.1; }
+.pmesa-pulso-item { display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 2px 18px; line-height: 1.1; }
 .pmesa-pulso-item + .pmesa-pulso-item { border-left: 1px solid var(--pm-borda); }
 .pmesa-pulso-item:last-child { padding-right: 22px; }
 .pmesa-pulso-val { display: inline-flex; align-items: baseline; gap: 6px; font-size: 1.35rem; font-weight: 800; color: var(--text-heading); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -392,7 +392,13 @@ body.theme-dark .pcard-desc { color: rgba(255, 255, 255, 0.78); }
 .pcard-meta:hover, .pcard-meta:focus-visible { background: var(--pm-hover); outline: none; }
 .pcard-meta .pcard-dado-sub { color: var(--sop-blue, #3d68a3); }
 body.theme-dark .pcard-meta .pcard-dado-sub { color: #9ec0f0; }
-.pcard .suite-cell .badge-custom-size { min-width: 0; height: 24px; padding: 0 12px; font-weight: 700; }
+.pcard .suite-cell .badge-custom-size,
+#modalDetalhes .gp-cab .suite-cell .badge-custom-size {
+    min-width: 0; height: auto; min-height: 24px; max-width: 100%; padding: 1px 12px; font-weight: 700;
+    /* Setor com nome longo (ex.: PROCESSO MIGRADO) quebra em duas linhas dentro da coluna em vez
+       de invadir "Aberto há"; entrelinha curta para as duas linhas caberem nos 28px da linha. */
+    white-space: normal; line-height: 1.05; text-align: center; text-wrap: balance; border-radius: 12px;
+}
 .pcard .suite-time-container .badge-tramitado-pulse { margin-left: 2px; }
 .pcard-dias { font-size: 1.35rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; color: var(--text-heading); }
 .pcard-dias small { font-size: 0.66rem; font-weight: 700; margin-left: 3px; color: var(--text-muted); }

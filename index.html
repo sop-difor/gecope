@@ -2109,9 +2109,11 @@
                             <span data-col="comp"><b>Comp.</b> = Composição</span>
                             <span data-col="qtd"><b>Qtd.</b> = Quantidade</span>
                             <span data-col="acrescQ"><b>Acresc.</b> = Acréscimo</span>
+                            <span data-col="suprQ"><b>Supr.</b> = Supressão</span>
                             <span data-col="replanQ"><b>Replan.</b> = Replanilhado</span>
                             <span data-col="pu"><b>PU</b> = Preço Unitário</span>
                             <span data-col="vAcresc"><b>V. Acresc.</b> = Valor do Acréscimo</span>
+                            <span data-col="vSupr"><b>V. Supr.</b> = Valor da Supressão</span>
                             <span data-col="vReplan"><b>V. Replan.</b> = Valor do Replanilhado</span>
                             <span data-col="pctAcum"><b>% Acum.</b> = % Acumulado</span>
                         </div>
@@ -4159,7 +4161,14 @@
                                                 <input type="hidden" id="chk_processo_id">
                                                 <input type="hidden" id="chk_processo_nup">
 
-                                                <div class="mb-3 p-3 bg-light rounded border">
+                                                <div id="chk_msg_supressao" class="alert alert-info small"
+                                                    style="display:none;">
+                                                    <i class="bi bi-info-circle me-1"></i> Processo <b>apenas de
+                                                        supressão</b> (sem acréscimo): só são exigidos a Planilha
+                                                    Orçamentária Validada e o Parecer Técnico.
+                                                </div>
+
+                                                <div class="mb-3 p-3 bg-light rounded border chk-so-acrescimo">
                                                     <label class="form-label small fw-bold d-block">É o 1º Aditivo
                                                         deste processo?</label>
                                                     <div class="form-check form-check-inline">
@@ -4207,7 +4216,7 @@
                                                     </div>
                                                 </div>
 
-                                                <div class="mb-3 pb-3 border-bottom">
+                                                <div class="mb-3 pb-3 border-bottom chk-so-acrescimo">
                                                     <label class="form-label small fw-bold d-block">2. Memória de
                                                         Cálculo?</label>
                                                     <div class="form-check form-check-inline">
@@ -4348,7 +4357,7 @@
                                                     </div>
                                                 </div>
 
-                                                <div class="mb-3 pb-3 border-bottom">
+                                                <div class="mb-3 pb-3 border-bottom chk-so-acrescimo">
                                                     <label class="form-label small fw-bold d-block">7. Curva
                                                         ABC?</label>
                                                     <div class="form-check form-check-inline">
@@ -4375,7 +4384,7 @@
                                                     </div>
                                                 </div>
 
-                                                <div class="mb-3 pb-3 border-bottom">
+                                                <div class="mb-3 pb-3 border-bottom chk-so-acrescimo">
                                                     <label class="form-label small fw-bold d-block">8. Cronograma?</label>
                                                     <div class="form-check form-check-inline">
                                                         <input class="form-check-input" type="radio"
@@ -4401,7 +4410,7 @@
                                                     </div>
                                                 </div>
 
-                                                <div class="mb-3 pb-3 border-bottom">
+                                                <div class="mb-3 pb-3 border-bottom chk-so-acrescimo">
                                                     <label class="form-label small fw-bold d-block">9. Composição
                                                         Própria (CXXXX)?</label>
                                                     <div class="form-check form-check-inline">
@@ -4462,7 +4471,7 @@
                                                     </div>
                                                 </div>
 
-                                                <div class="mb-3 pb-3 border-bottom">
+                                                <div class="mb-0 chk-so-acrescimo">
                                                     <label class="form-label small fw-bold d-block">10. Todos os
                                                         documentos anexados foram assinados pela Fiscalização?</label>
                                                     <div class="form-check form-check-inline">
@@ -4488,30 +4497,6 @@
                                                         <textarea class="form-control form-control-sm"
                                                             id="chk_docs_assinados_obs" rows="6"
                                                             placeholder="Observação (opcional) — justificativa se ausente, ou inconsistência se apresentado"></textarea>
-                                                    </div>
-                                                </div>
-
-                                                <div class="mb-0">
-                                                    <label class="form-label small fw-bold d-block">11. Outros
-                                                        documentos relevantes não listados acima?</label>
-                                                    <div class="form-check form-check-inline">
-                                                        <input class="form-check-input" type="radio"
-                                                            name="chk_outros" id="chk_outros_sim" value="sim"
-                                                            onchange="toggleOutrosChecklist()">
-                                                        <label class="form-check-label"
-                                                            for="chk_outros_sim">Sim</label>
-                                                    </div>
-                                                    <div class="form-check form-check-inline">
-                                                        <input class="form-check-input" type="radio"
-                                                            name="chk_outros" id="chk_outros_nao" value="nao"
-                                                            onchange="toggleOutrosChecklist()">
-                                                        <label class="form-check-label"
-                                                            for="chk_outros_nao">Não</label>
-                                                    </div>
-                                                    <div id="chk_outros_obs_wrap" class="mt-2 d-none">
-                                                        <textarea class="form-control form-control-sm"
-                                                            id="chk_outros_obs" rows="6"
-                                                            placeholder="Comente sobre a(s) outra(s) documentação(ões)"></textarea>
                                                     </div>
                                                 </div>
                                             </form>
