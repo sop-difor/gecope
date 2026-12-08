@@ -2802,9 +2802,23 @@
             <div class="modal fade" id="modalDetalhes" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
                 <div class="modal-dialog modal-xl modal-dialog-scrollable modal-fullscreen-sm-down gp-dialog">
                     <div class="modal-content">
-                        <div class="modal-header bg-dark text-white">
-                            <h5 class="modal-title"><i class="bi bi-pencil-square me-2"></i>Gerenciar processo</h5>
-                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                        <!-- Cabeçalho do processo (08/12/2026): mesma linguagem do cartão da lista de Processos —
+                             filete com a cor da situação, NUP, pessoas e as colunas Situação · Meta · Está em ·
+                             Aberto há. Só leitura: preenchido por gpAtualizarCabecalho (processos.js) a partir dos
+                             campos da ficha, então acompanha a edição. Estilos em modules/processos/mesa.css. -->
+                        <div class="modal-header gp-cab">
+                            <div class="gp-cab-corpo">
+                                <span class="gp-cab-sobre">Gerenciar processo<span class="gp-cab-tipo"
+                                        id="gp-cab-tipo"></span></span>
+                                <div class="gp-cab-l1">
+                                    <h5 class="modal-title gp-cab-nup" id="gp-cab-nup">—</h5>
+                                    <span class="gp-cab-botoes" id="gp-cab-botoes"></span>
+                                </div>
+                                <div class="pcard-pessoas" id="gp-cab-pessoas"></div>
+                            </div>
+                            <div class="pcard-dados gp-cab-dados" id="gp-cab-dados"></div>
+                            <button type="button" class="btn-close gp-cab-fechar" data-bs-dismiss="modal"
+                                aria-label="Fechar"></button>
                         </div>
                         <div class="modal-body p-4 bg-light-subtle">
 
@@ -2857,7 +2871,10 @@
                                      Cada bloco segue sendo um [data-gp-secao] com camadas .gp-view/.gp-edit; os
                                      ids/names dos campos não mudaram (validação, payload e automações leem por eles). -->
                                 <div class="gp-hero">
-                                    <!-- Identidade: número, tipologia e status -->
+                                    <!-- Identidade: número, tipologia e status. Desde 08/12/2026 aparecem no cabeçalho
+                                         (.gp-cab); aqui o NUP fica sempre escondido (segue no FormData) e a linha só
+                                         aparece em edição. A camada .gp-view continua como espelho: o cabeçalho lê
+                                         [data-gp-v="det_tipo"] e o title de #det_status_view (gpAtualizarCabecalho). -->
                                     <div class="gp-hero-id gp-secao" data-gp-secao="identidade" data-gp-modo="leitura">
                                         <div class="gp-hero-linha">
                                             <div class="gp-hero-nup">
@@ -3154,12 +3171,7 @@
                                                 <span class="gp-kpi-sub gp-kpi-sub-trunc"
                                                     data-gp-espelha="det_base_origem">Carregando…</span>
                                             </div>
-                                            <div class="gp-kpi" id="gp-kpi-meta" data-prazo="">
-                                                <span class="gp-kpi-rotulo">Meta fiscal</span>
-                                                <span class="gp-kpi-valor" data-gp-v="det_data_compromisso"></span>
-                                                <span class="gp-kpi-sub"><span class="gp-prazo" id="gp-kpi-prazo"
-                                                        hidden></span></span>
-                                            </div>
+                                            <!-- A Meta fiscal saiu daqui em 08/12/2026: está na coluna Meta do cabeçalho. -->
                                         </section>
 
                                         <div class="gp-layout">

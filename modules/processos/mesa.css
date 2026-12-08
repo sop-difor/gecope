@@ -6,7 +6,9 @@
    A Fiscalização aparece como uma divisória (.pmesa-secao) e duas barras recolhidas (.pgrupo). */
 
 /* ===================== estrutura ===================== */
-.pmesa {
+/* Tokens da mesa: valem também na janela Gerenciar processo (#modalDetalhes), que segue o
+   mesmo estilo (bloco "JANELA GERENCIAR PROCESSO" no fim deste arquivo). */
+.pmesa, #modalDetalhes {
     --pm-sup: var(--sop-white, #fff);
     --pm-borda: var(--sop-slate-200, #e2e8f0);
     --pm-borda-suave: rgba(15, 23, 42, 0.06);
@@ -15,13 +17,15 @@
     --pm-acao: var(--gc-acao, #007233);
     --pm-acao-suave: var(--gc-acao-suave, rgba(0, 114, 51, 0.1));
     --pm-f1: #2f8a5b; --pm-f2: #b7860f; --pm-f3: #d0681c; --pm-f4: #c2414d;
+}
+.pmesa {
     display: grid;
     grid-template-columns: 252px minmax(0, 1fr);
     gap: 28px;
     align-items: start;
     padding-bottom: 32px;
 }
-body.theme-dark .pmesa {
+body.theme-dark .pmesa, body.theme-dark #modalDetalhes {
     --pm-sup: rgba(255, 255, 255, 0.035);
     --pm-borda: rgba(255, 255, 255, 0.1);
     --pm-borda-suave: rgba(255, 255, 255, 0.06);
@@ -613,3 +617,206 @@ body.theme-dark .pdist {
     .pdist-linha .pdist-trilho { grid-column: 2 / -1; grid-row: 2; }
     .pdist-linha .pdist-onde, .pdist-linha .pdist-idade, .pdist-linha.is-cab span:nth-child(3), .pdist-linha.is-cab span:nth-child(6), .pdist-linha.is-cab span:nth-child(7) { display: none; }
 }
+
+/* ===================== JANELA GERENCIAR PROCESSO (08/12/2026) =====================
+   A janela #modalDetalhes ganha a mesma linguagem visual da mesa: cabeçalho no formato do
+   cartão da lista (com o filete da situação), rótulos pequenos em maiúsculas, números sem caixa
+   separados por filetes, abas com o destaque da fila ativa e títulos de seção no padrão .pgrupo.
+   A estrutura e o comportamento continuam em style.css (bloco "GERENCIAR PROCESSO") e em
+   processos.js. --st-cor vem de gpAtualizarResumo (COR_DESTAQUE_STATUS, a mesma do cartão). */
+#modalDetalhes { --st-cor: #94a3b8; }
+
+/* ----- superfícies: mesmos cantos e sombra dos cartões da lista ----- */
+#modalDetalhes .gp-hero,
+#modalDetalhes .gp-section-card {
+    border-radius: 16px;
+    border-color: var(--pm-borda) !important;
+    box-shadow: var(--pm-sombra) !important;
+}
+#modalDetalhes .gp-section-card > .card-header:first-child { border-radius: 16px 16px 0 0; }
+#modalDetalhes .gp-section-card.gp-secao[data-gp-modo="edicao"] {
+    border-color: var(--pm-acao) !important;
+    box-shadow: 0 0 0 3px var(--pm-acao-suave) !important;
+}
+#modalDetalhes .gp-grupos { border-radius: 0 0 16px 16px; }
+
+/* ----- cabeçalho do processo (etapa 2): o cartão da lista no topo da janela -----
+   HTML em index.html (.gp-cab), conteúdo de gpAtualizarCabecalho (processos.js). Reaproveita
+   .pcard-pessoas e .pcard-dados/.pcard-dado deste arquivo. */
+#modalDetalhes .gp-cab {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 12px 22px;
+    padding: 18px 20px 16px 30px;
+    background: var(--gp-superficie);
+    color: var(--text-heading);
+    border-bottom: 1px solid var(--pm-borda);
+}
+/* filete com a cor da situação, como .pcard::before */
+#modalDetalhes .gp-cab::before {
+    content: ""; position: absolute; left: 0; top: 18px; bottom: 18px; width: 4px;
+    border-radius: 0 4px 4px 0; background: var(--st-cor); transition: background .2s ease;
+}
+#modalDetalhes .gp-cab-corpo { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+#modalDetalhes .gp-cab-sobre {
+    font-size: 0.7rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--pm-acao);
+}
+#modalDetalhes .gp-cab-tipo { color: var(--text-muted); }
+#modalDetalhes .gp-cab-l1 { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+#modalDetalhes .gp-cab-nup {
+    margin: 0; font-size: 1.6rem; font-weight: 800; line-height: 1.15; letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums; color: var(--text-heading);
+}
+#modalDetalhes .gp-cab-botoes { display: inline-flex; align-items: center; gap: 6px; }
+#modalDetalhes .gp-cab-suite {
+    display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px;
+    border: 1px solid var(--pm-borda); border-radius: 999px;
+    font-size: 0.72rem; font-weight: 700; color: var(--pm-acao); text-decoration: none;
+    transition: background .15s ease, border-color .15s ease;
+}
+#modalDetalhes .gp-cab-suite:hover { background: var(--pm-acao-suave); border-color: var(--pm-acao); }
+#modalDetalhes .gp-cab-suite:focus-visible { outline: 2px solid var(--pm-acao); outline-offset: 1px; }
+#modalDetalhes .gp-cab .pcard-pessoas { margin-top: 2px; }
+#modalDetalhes .gp-cab-dados { align-self: stretch; }
+#modalDetalhes .gp-cab .badge-custom-size { min-width: 0; height: 24px; padding: 0 12px; font-weight: 700; }
+#modalDetalhes .gp-cab-fechar { align-self: start; margin: 0; }
+body.theme-dark #modalDetalhes .gp-cab-fechar { filter: invert(1) grayscale(100%) brightness(2); }
+/* Janela estreita: as quatro colunas descem para uma linha própria; no celular, 2 × 2. */
+@media (max-width: 1199.98px) {
+    #modalDetalhes .gp-cab { grid-template-columns: minmax(0, 1fr) auto; }
+    #modalDetalhes .gp-cab-dados {
+        grid-column: 1 / -1; grid-row: 2;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        padding-top: 12px; border-top: 1px solid var(--pm-borda-suave);
+    }
+    #modalDetalhes .gp-cab-dados .pcard-dado:first-child { border-left: 0; }
+}
+@media (max-width: 575.98px) {
+    #modalDetalhes .gp-cab { padding: 14px 14px 12px 22px; }
+    #modalDetalhes .gp-cab-nup { font-size: 1.3rem; }
+    #modalDetalhes .gp-cab-dados { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 10px; }
+    #modalDetalhes .gp-cab-dados .pcard-dado:nth-child(3) { border-left: 0; }
+}
+
+/* ----- ficha: número, tipologia e status agora estão no cabeçalho -----
+   O campo do NUP continua no formulário (entra no FormData), só não aparece. A linha
+   Tipologia/Status só aparece em edição, quando é preciso alterar esses campos. */
+#modalDetalhes .gp-hero-nup { display: none; }
+#modalDetalhes .gp-hero-id[data-gp-modo="leitura"] { display: none; }
+#modalDetalhes .gp-hero-id[data-gp-modo="leitura"] + .gp-objeto { margin-top: 0; padding-top: 0; border-top: 0; }
+
+/* ----- rótulos: maiúsculas pequenas e espaçadas (.pcard-dado-rot) ----- */
+#modalDetalhes .gp-hero-rotulo,
+#modalDetalhes .gp-dado dt,
+#modalDetalhes .gp-kpi-rotulo {
+    font-size: 0.64rem;
+    font-weight: 800;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+#modalDetalhes .gp-hero-rotulo { margin-bottom: 0.3rem; }
+#modalDetalhes .gp-dado dd { margin-top: 0.2rem; }
+
+/* ----- títulos de grupo e de cartão no padrão .pgrupo: ícone, maiúsculas e linha ----- */
+#modalDetalhes .gp-grupo-titulo,
+#modalDetalhes .gp-card-titulo {
+    gap: 9px;
+    font-size: 0.76rem;
+    font-weight: 800;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--text-heading);
+}
+#modalDetalhes .gp-card-titulo { flex: 1 1 auto; min-width: 12rem; }
+/* linha só nos títulos de cartão: nos grupos da ficha há botão/nota à direita em alguns */
+#modalDetalhes .gp-card-titulo::after {
+    content: ""; flex: 1; min-width: 1.5rem; height: 1px;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--pm-acao) 40%, transparent), transparent);
+}
+#modalDetalhes .gp-card-icone {
+    width: auto; height: auto; border-radius: 0; background: none;
+    color: var(--pm-acao); font-size: 1rem;
+}
+#modalDetalhes .gp-grupo-titulo > .bi { color: var(--pm-acao); }
+
+/* ----- abas: trilho claro e aba ativa com o destaque da fila ativa da mesa ----- */
+#modalDetalhes .gp-tabs {
+    gap: 2px;
+    padding: 4px;
+    background: var(--gp-superficie);
+    border: 1px solid var(--pm-borda);
+    border-radius: 14px;
+    box-shadow: var(--pm-sombra);
+}
+#modalDetalhes .gp-tabs .nav-link {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 8px 16px;
+    border-radius: 10px;
+    font-size: 0.86rem;
+    font-weight: 650;
+    color: var(--sop-slate-600, #475569);
+}
+#modalDetalhes .gp-tabs .nav-link .bi { color: var(--text-muted); transition: color .15s ease; }
+#modalDetalhes .gp-tabs .nav-link:hover:not(.active) { background: var(--pm-hover); color: var(--text-heading); }
+#modalDetalhes .gp-tabs .nav-link.active {
+    background: var(--pm-acao-suave);
+    color: var(--pm-acao);
+    box-shadow: none;
+}
+#modalDetalhes .gp-tabs .nav-link.active .bi { color: var(--pm-acao); }
+#modalDetalhes .gp-tabs .nav-link.active::after {
+    content: ""; position: absolute; left: 16px; right: 16px; bottom: 0; height: 3px;
+    border-radius: 3px 3px 0 0; background: var(--pm-acao);
+}
+#modalDetalhes .gp-tabs .nav-link:focus-visible { outline: 2px solid var(--pm-acao); outline-offset: 1px; }
+/* contador de pendências: pílula do mesmo formato do contador da fila (vermelho = pendente) */
+#modalDetalhes .gp-tabs .nav-link .badge {
+    min-width: 22px;
+    margin-left: 6px;
+    padding: 2px 7px;
+    font-size: 0.7rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    vertical-align: 0;
+}
+
+/* ----- indicadores: faixa única sem caixas, com filetes (.pmesa-pulso) ----- */
+#modalDetalhes .gp-kpis {
+    gap: 0;
+    padding: 4px 0;
+    background: var(--gp-superficie);
+    border: 1px solid var(--pm-borda);
+    border-radius: 16px;
+    box-shadow: var(--pm-sombra);
+}
+#modalDetalhes .gp-kpi,
+#modalDetalhes .gp-kpi-principal {
+    gap: 4px;
+    padding: 12px 20px;
+    background: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+}
+#modalDetalhes .gp-kpi + .gp-kpi { border-left: 1px solid var(--pm-borda); }
+#modalDetalhes .gp-kpi-valor { font-size: 1.35rem; font-weight: 800; }
+#modalDetalhes .gp-kpi-principal .gp-kpi-valor:not(.is-vazio) { color: var(--pm-acao); }
+#modalDetalhes .gp-kpi-principal .gp-kpi-rotulo { color: var(--pm-acao); }
+#modalDetalhes .gp-kpi-sub { font-size: 0.74rem; font-weight: 600; }
+@container gpcorpo (max-width: 820px) {
+    /* 2 + 1 (colunas em style.css): a Base de cálculo desce e ocupa a linha toda */
+    #modalDetalhes .gp-kpi:nth-child(3) { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--pm-borda); }
+}
+@container gpcorpo (max-width: 420px) {
+    #modalDetalhes .gp-kpi + .gp-kpi { border-left: 0; border-top: 1px solid var(--pm-borda); }
+}
+
+/* ----- tema escuro: superfícies do modal continuam as dele (--gp-superficie) ----- */
+body.theme-dark #modalDetalhes .gp-tabs .nav-link { color: rgba(255, 255, 255, 0.7); }
+body.theme-dark #modalDetalhes .gp-tabs .nav-link.active { color: var(--pm-acao); }

@@ -2543,6 +2543,24 @@ function gpPreencherValor(el) {
     el.textContent = txt || GP_TXT_VAZIO;
 }
 
+// Cor de destaque de cada situação, na mesma família do badge de status — tons mais
+// escuros/dessaturados que os do badge, para não pesar. Usada no cabeçalho de grupo e no filete
+// do cartão da lista (_updateReuniaoInterno) e no filete do cabeçalho da janela Gerenciar
+// processo (gpAtualizarResumo → --st-cor em #modalDetalhes).
+const COR_DESTAQUE_STATUS = {
+    "badge-status-devolvido": "#a33a44",
+    "badge-status-diligencia": "#a33a44",
+    "badge-status-light-blue": "#3d68a3",
+    "badge-status-em-reanalise": "#3f7d5c",
+    "badge-status-em-analise": "#a1801f",
+    "badge-status-aguar-reanalise": "#a1801f",
+    "badge-status-fiscal": "#6c757d",
+    "badge-status-dark-blue": "#3d68a3",
+    "badge-status-aprovado": "#3f7d5c",
+    "badge-status-contratante": "#8a9200",
+    "badge-status-arquivado": "#7c8ba1",
+};
+
 // Repinta toda a camada de leitura, o selo de status, os percentuais espelhados, o marcador
 // "alterado" de cada seção e o aviso do rodapé. Barato (≈30 campos): pode rodar a cada tecla.
 function gpAtualizarResumo() {
@@ -2559,6 +2577,9 @@ function gpAtualizarResumo() {
         if (cls) pill.classList.add(cls);
         const opt = sel.selectedOptions && sel.selectedOptions[0];
         pill.textContent = opt ? opt.textContent.trim() : (sel.value || GP_TXT_VAZIO);
+        // Filete do cabeçalho da janela com a cor da situação, igual ao do cartão na lista
+        const cor = cls && COR_DESTAQUE_STATUS[cls];
+        if (cor) modal.style.setProperty('--st-cor', cor); else modal.style.removeProperty('--st-cor');
     }
 
     // Percentuais: quem calcula é atualizarPercentuaisDetalhes (nos spans da camada de edição);
@@ -2581,38 +2602,124 @@ function gpAtualizarResumo() {
     if (aviso) aviso.hidden = alteradas === 0;
 
     gpAtualizarIndicadores();
+    gpAtualizarCabecalho();
     gpAjustarObjeto();
 }
 
-// Faixa de indicadores do topo da aba Geral: os valores são espelhos (data-gp-v/espelha, acima);
-// aqui só o que precisa de conta — a situação da Meta fiscal e a diferença GECOPE − Fiscalização.
-// Mesma regra de getMetaSt (lista de processos): aprovado = cumprida; data passada = atrasada.
-function gpAtualizarIndicadores() {
-    const parseBr = txt => {
-        const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(txt || '').trim());
-        return m ? new Date(+m[3], +m[2] - 1, +m[1]) : null;
-    };
+// Data dd/mm/aaaa dos campos da ficha → Date (null se vazia ou inválida).
+function gpDataCampo(id) {
+    const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String((document.getElementById(id) || {}).value || '').trim());
+    return m ? new Date(+m[3], +m[2] - 1, +m[1]) : null;
+}
 
-    const tile = document.getElementById('gp-kpi-meta');
-    const chip = document.getElementById('gp-kpi-prazo');
-    if (tile && chip) {
-        const meta = parseBr((document.getElementById('det_data_compromisso') || {}).value);
-        const status = String((document.getElementById('det_status') || {}).value || '').toUpperCase();
-        let estado = '', texto = '';
-        if (status.includes('APROVADO') && !status.includes('AGUAR')) {
-            estado = 'ok'; texto = 'Cumprida';
-        } else if (meta) {
-            const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
-            const dias = Math.round((meta - hoje) / 86400000);
-            if (dias < 0) { estado = 'atrasada'; texto = `Atrasada há ${-dias} ${dias === -1 ? 'dia' : 'dias'}`; }
-            else if (dias === 0) { estado = 'alerta'; texto = 'Vence hoje'; }
-            else { estado = dias <= 3 ? 'alerta' : 'ok'; texto = `Faltam ${dias} ${dias === 1 ? 'dia' : 'dias'}`; }
-        }
-        tile.dataset.prazo = estado;
-        chip.textContent = texto;
-        chip.hidden = !texto;
+// Situação da Meta fiscal a partir dos campos da ficha (acompanha a edição). Mesma regra de
+// getMetaSt na lista: aprovado = cumprida; data passada = atrasada.
+function gpEstadoMeta() {
+    const meta = gpDataCampo('det_data_compromisso');
+    const status = String((document.getElementById('det_status') || {}).value || '').toUpperCase();
+    if (status.includes('APROVADO') && !status.includes('AGUAR')) return { meta, rotulo: 'Cumprido', cls: 'badge-meta-cumprido', texto: 'Cumprida' };
+    if (!meta) return { meta, rotulo: 'Sem meta', cls: 'badge-meta-sem', texto: '' };
+    const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+    const dias = Math.round((meta - hoje) / 86400000);
+    if (dias < 0) return { meta, rotulo: 'Atrasado', cls: 'badge-meta-atrasado', texto: `Atrasada há ${-dias} ${dias === -1 ? 'dia' : 'dias'}` };
+    return { meta, rotulo: 'No prazo', cls: 'badge-meta-prazo', texto: dias === 0 ? 'Vence hoje' : `Faltam ${dias} ${dias === 1 ? 'dia' : 'dias'}` };
+}
+
+// Cabeçalho da janela no formato do cartão da lista (.pcard): NUP, pessoas e as colunas
+// Situação · Meta · Está em · Aberto há. Lê os campos/espelhos da ficha (não o allData), para
+// acompanhar a edição; do allData vêm só os dados que a ficha não edita (SUITE e a data da
+// última troca de situação).
+function gpAtualizarCabecalho() {
+    const nupEl = document.getElementById('gp-cab-nup');
+    if (!nupEl) return;
+    const nup = (document.getElementById('det_processo') || {}).value || '';
+    const row = (window.allData || []).find(d => d.processo === nup) || {};
+    const espelho = id => {
+        const el = document.querySelector(`#modalDetalhes [data-gp-v="${id}"]`);
+        return el && !el.classList.contains('is-vazio') ? el.textContent.trim() : '';
+    };
+    const dias = desde => Math.max(0, Math.floor((Date.now() - desde.getTime()) / 86400000));
+    const diasTxt = n => n === 0 ? 'Hoje' : `${n} dia${n > 1 ? 's' : ''}`;
+
+    nupEl.textContent = nup || '—';
+    const tipo = espelho('det_tipo');
+    document.getElementById('gp-cab-tipo').textContent = tipo ? ` · ${tipo}` : '';
+
+    // Copiar + SUITE: refeitos só quando o processo muda. Esta função roda a cada tecla (via
+    // gpAtualizarResumo); refazer sempre apagaria o "Copiado!" do botão. O clique do copiar é
+    // tratado pelo ouvinte de #gp-cab-botoes, logo abaixo desta função.
+    const botoes = document.getElementById('gp-cab-botoes');
+    if (botoes.dataset.nup !== nup) {
+        botoes.dataset.nup = nup;
+        const nupLimpo = nup.replace(/\D/g, '');
+        botoes.innerHTML = nup
+            ? botaoCopiarProcessoHTML({ processo: nup })
+              + `<a href="https://suite.ce.gov.br/consultar-processo/${nupLimpo}" target="_blank" rel="noopener noreferrer" class="gp-cab-suite" title="Abrir no SUITE"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>SUITE</a>`
+            : '';
     }
 
+    const contratada = espelho('det_contratada');
+    const fiscal = espelho('det_fiscal');
+    const analista = espelho('det_analista');
+    const iniciais = analista.split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0].toUpperCase()).join('') || '-';
+    const vazio = t => `<span class="pcard-vazio">${t}</span>`;
+    document.getElementById('gp-cab-pessoas').innerHTML = `
+        <span class="pcard-pessoa" title="Contratada"><i class="bi bi-building" aria-hidden="true"></i>${escapeHTML(contratada) || vazio('Contratada não informada')}</span>
+        <span class="pcard-pessoa" title="Fiscal"><i class="bi bi-person-badge" aria-hidden="true"></i>${escapeHTML(fiscal.toUpperCase()) || vazio('Sem fiscal')}</span>
+        <span class="pcard-pessoa" title="Analista da GECOPE"><span class="proc-avatar proc-avatar-sm" aria-hidden="true">${escapeHTML(iniciais)}</span>${escapeHTML(analista) || vazio('Sem analista')}</span>`;
+
+    // Situação
+    const sel = document.getElementById('det_status');
+    const stTxt = sel ? (sel.selectedOptions[0]?.textContent.trim() || sel.value) : '';
+    const stCls = classeBadgeStatus(sel ? sel.value : '') || 'text-bg-light';
+    const pill = document.getElementById('det_status_view');
+    const desdeSit = (row.ultima_atualizacao instanceof Date && !isNaN(row.ultima_atualizacao)) ? row.ultima_atualizacao : null;
+    // Status trocado na edição e ainda não salvo: a contagem "nesta situação" não vale mais.
+    const mesmaSit = sel && String(row.status || '') === sel.value;
+
+    // Meta
+    const m = gpEstadoMeta();
+
+    // Está em (SUITE)
+    const sigla = row.suite ? String(row.suite).toUpperCase().trim() : '';
+    const chegada = row.suite_data_chegada ? new Date(row.suite_data_chegada) : null;
+
+    // Aberto há
+    const abertura = gpDataCampo('det_data_abertura');
+    const idade = abertura ? dias(abertura) : null;
+    const faixa = idade === null ? '' : FX_FAIXAS_DIAS[FX_FAIXAS_DIAS.findIndex(f => idade <= f.ate)].cls;
+
+    document.getElementById('gp-cab-dados').innerHTML = `
+        <div class="pcard-dado pcard-situacao"${pill && pill.title ? ` title="${escapeHTML(pill.title)}"` : ''}>
+            <span class="pcard-dado-rot">Situação</span>
+            <span class="pcard-status"><span class="badge rounded-pill ${stCls} badge-custom-size">${escapeHTML(stTxt || '—')}</span></span>
+            ${desdeSit && mesmaSit ? `<span class="pcard-dado-sub" title="Nesta situação desde ${desdeSit.toLocaleDateString('pt-BR')}"><i class="bi bi-hourglass-split" aria-hidden="true"></i>${diasTxt(dias(desdeSit))}</span>` : ''}
+        </div>
+        <div class="pcard-dado" title="${escapeHTML(m.texto || 'Meta fiscal')}">
+            <span class="pcard-dado-rot">Meta</span>
+            <span class="badge rounded-pill ${m.cls} badge-meta-size">${m.rotulo}</span>
+            <span class="pcard-dado-sub"><i class="bi bi-calendar-event" aria-hidden="true"></i>${m.meta ? m.meta.toLocaleDateString('pt-BR') : 'Sem data'}</span>
+        </div>
+        <div class="pcard-dado suite-cell">
+            <span class="pcard-dado-rot">Está em</span>
+            <span class="badge rounded-pill bg-light text-dark border badge-custom-size">${escapeHTML(sigla || '—')}</span>
+            ${sigla && chegada && !isNaN(chegada) ? `<span class="pcard-dado-sub" title="No setor desde ${chegada.toLocaleDateString('pt-BR')}"><i class="bi bi-clock-history" aria-hidden="true"></i>${diasTxt(dias(chegada))}</span>` : ''}
+        </div>
+        <div class="pcard-dado pcard-idade ${faixa}">
+            <span class="pcard-dado-rot">Aberto há</span>
+            <span class="pcard-dias">${idade === null ? '—' : idade}<small>${idade === 1 ? 'dia' : 'dias'}</small></span>
+            <span class="pcard-dado-sub">${abertura ? abertura.toLocaleDateString('pt-BR') : '—'}</span>
+        </div>`;
+}
+document.getElementById('gp-cab-botoes')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('.proc-copiar-btn');
+    if (btn) copiarNumeroProcesso(btn);
+});
+
+// Faixa de indicadores do topo da aba Geral: os valores são espelhos (data-gp-v/espelha, acima);
+// aqui só o que precisa de conta — a diferença GECOPE − Fiscalização. A situação da Meta fiscal
+// saiu desta faixa em 08/12/2026: é a coluna Meta do cabeçalho (gpEstadoMeta/gpAtualizarCabecalho).
+function gpAtualizarIndicadores() {
     // Coluna "Diferença" da tabela da Análise financeira: GECOPE − Fiscalização, linha a linha.
     const v = id => { const el = document.getElementById(id); return el ? parseMoneyInput(el.value) : 0; };
     // Valor zerado (e o % dele) fica em tom apagado: o olho vai para o que tem valor.
@@ -5316,21 +5423,8 @@ function _updateReuniaoInterno() {
     let lastStatusGroup = null;
     const groupedHTML = [];
 
-    // Cor de destaque do cabeçalho de grupo, na mesma família de cor do badge de status da linha
-    // — tons mais escuros/dessaturados que os do badge, para não pesar visualmente
-    const groupAccentColor = {
-        "badge-status-devolvido": "#a33a44",
-        "badge-status-diligencia": "#a33a44",
-        "badge-status-light-blue": "#3d68a3",
-        "badge-status-em-reanalise": "#3f7d5c",
-        "badge-status-em-analise": "#a1801f",
-        "badge-status-aguar-reanalise": "#a1801f",
-        "badge-status-fiscal": "#6c757d",
-        "badge-status-dark-blue": "#3d68a3",
-        "badge-status-aprovado": "#3f7d5c",
-        "badge-status-contratante": "#8a9200",
-        "badge-status-arquivado": "#7c8ba1",
-    };
+    // Cor de destaque do cabeçalho de grupo e do filete do cartão (COR_DESTAQUE_STATUS)
+    const groupAccentColor = COR_DESTAQUE_STATUS;
     // Fora do laço de propósito: a permissão não muda de linha para linha, e temAutorizacao()
     // faz um JSON.parse por chamada — dentro do forEach isso era um parse por processo.
     const podeVerDetalhes = canSeeProcessActions();
