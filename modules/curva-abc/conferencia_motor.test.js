@@ -194,3 +194,37 @@ test('equivalência com vários serviços só vale se a revisada tem todos (vale
   assert.notEqual(r.via, 'manual');
   assert.notEqual(r.status, 'abaixo');
 });
+
+// Layout novo da matriz do SIGSOP (dez/2026): Qtd. Base / Qtd. (saldo) / Qtd. Final, sem Vl. Replan.
+const CAB_SIGSOP = [null, 'Conta', 'Comp.', 'Descrição', 'UN', 'Qtd. Base', 'Qtd. Exec.', 'Valor Exec.', 'Qtd. ',
+  'P.U. Vigente', 'Valor Saldo', 'Total Exec.+Saldo', 'Acresc.', 'Suprim.', 'Qtd. Final', 'Vl. Acresc.', 'Vl. Suprim.', null];
+const SIGSOP = [CAB_SIGSOP,
+  [null, '5', null, 'ESTRUTURA', null, 0, 0, 0, 0, 0, 9, 9, null, null, null, null, null, null],
+  [null, '5.4.3', 'C0215', 'ARMADURA CA-50A', 'KG', 13901, 0, 0, 35349.78, 11.49, 406168.97, 406168.97, 21448.78, null, 35349.78, 246446.48, null, null],
+  [null, '5.6.1', 'C4456', 'LAJE', 'M2', 2583.6, 0, 0, 360.82, 116.41, 42003.06, 42003.06, null, -2222.78, 360.82, null, -258753.82, null],
+  [null, '2.3.1', 'C1937', 'PLACAS', 'M2', 22.44, 22.44, 3640.89, 0, 162.25, 0, 3640.89, null, null, null, null, null, null]];
+
+test('SIGSOP novo: renomeia para o layout antigo e cria Vl. Replan. só nos alterados', () => {
+  const n = M.normalizarReplanilhamento(SIGSOP);
+  assert.deepEqual(n[0].slice(5, 18), ['Qtd.', 'Qtd. Exec.', 'Valor Exec.', 'Qtd. Saldo', 'P.U. Vigente', 'Valor Saldo',
+    'Total Exec.+Saldo', 'Acresc.', 'Suprim.', 'Replan.', 'Vl. Acresc.', 'Vl. Suprim.', 'Vl. Replan.']);
+  assert.equal(n[2][17], 406168.97, 'Vl. Replan. = Total Exec.+Saldo');
+  assert.equal(n[4][17], null, 'serviço sem alteração fica sem Vl. Replan.');
+  assert.equal(n[1][17], null, 'linha de grupo fica sem Vl. Replan.');
+  assert.equal(n[3][13], 2222.78, 'Suprim. vira positivo, como no layout antigo');
+  assert.equal(n[3][16], 258753.82, 'Vl. Suprim. vira positivo');
+  assert.equal(n[3][17], 42003.06);
+  assert.equal(SIGSOP[0][5], 'Qtd. Base', 'não altera a matriz recebida');
+  assert.equal(M.normalizarReplanilhamento(n), n, 'idempotente');
+  assert.equal(M.normalizarReplanilhamento(aprovado(['1', 'C1', 'A', 'M3', 10]))[0], CAB_APR, 'layout antigo passa intacto');
+});
+
+test('SIGSOP novo: aprovado lê Qtd. Base (não o saldo) e Qtd. Final; planilha é completa', () => {
+  const { itens } = M.lerAprovado(SIGSOP);
+  assert.equal(itens.length, 3);
+  assert.equal(itens[0].qtd, 35349.78);
+  assert.equal(itens[0].qtdContrato, 13901);
+  assert.equal(itens[2].qtd, 22.44, 'inalterado entra com Qtd. Base, não com o saldo (0)');
+  assert.equal(itens[2].alterado, false);
+  assert.equal(M.tipoPlanilha(SIGSOP).tipo, 'completa');
+});

@@ -131,8 +131,16 @@
     return 0;
   }
 
+  /* Layout novo da matriz do SIGSOP (Qtd. Base / Qtd. Final, sem Vl. Replan.) traduzido para o
+     antigo: ver ConferenciaMotor.normalizarReplanilhamento. */
+  function cvNormalizarLayout(aoa) {
+    var M = window.ConferenciaMotor;
+    return M && M.normalizarReplanilhamento ? M.normalizarReplanilhamento(aoa) : aoa;
+  }
+
   function processarAoa(aoa) {
     if (!aoa || aoa.length < 2) { erro("<b>Planilha vazia.</b> Nenhuma linha de dados encontrada."); return; }
+    aoa = cvNormalizarLayout(aoa);
     state.versaoCarregadaDb = null; /* upload novo: ainda não foi salvo como versão de nenhum processo */
     state.aoaAprovado = aoa;
     cvConfLimpar();
@@ -207,6 +215,16 @@
     }
     return null;
   }
+  /* PU quando a planilha não traz a coluna (layout antigo) ou a versão salva é anterior a ela:
+     valor ÷ quantidade do primeiro par preenchido (replanilhado, acréscimo, supressão). */
+  function cvPuImplicito(it) {
+    var pares = [["vReplan", "replanQ"], ["vAcresc", "acrescQ"], ["vSupr", "suprQ"]];
+    for (var i = 0; i < pares.length; i++) {
+      var v = it[pares[i][0]], q = it[pares[i][1]];
+      if (isFinite(v) && isFinite(q) && q !== 0) return Math.round(Math.abs(v) / Math.abs(q) * 100) / 100;
+    }
+    return NaN;
+  }
   /* ---------- cálculo da curva ---------- */
   function calcular() {
     limpaErro();
@@ -230,6 +248,8 @@
     var iVAcresc = achaCol([/^vl?\s+acresc/]);
     var iVSupr = achaCol([/^vl?\s+supr/]);
     var iVReplan = achaCol([/^vl?\s+replan/]);
+    /* P.U. Vigente (layout novo do SIGSOP); no antigo não há coluna e o PU sai do valor ÷ quantidade */
+    var iPU = achaCol([/^p u( |$)/, /^pu( |$)/, /^preco unit/]);
 
     function lerNum(row, idx) { return idx == null ? NaN : toNum(row[idx]); }
 
@@ -256,10 +276,13 @@
         vAcresc: lerNum(r, iVAcresc),
         vSupr: lerNum(r, iVSupr),
         vReplan: lerNum(r, iVReplan),
+        pu: lerNum(r, iPU),
         valor: v,
         ord: Math.abs(v)
       });
     });
+
+    itens.forEach(function (it) { if (!isFinite(it.pu)) it.pu = cvPuImplicito(it); });
 
     if (!itens.length) {
       erro("<b>Nenhum item com valor nesta coluna.</b> Escolha outra coluna de valor no seletor acima.");
@@ -474,11 +497,12 @@
       { key: "acrescQ", title: "Acresc.", cls: "cv-num", mostrar: mostrarAcresc, render: function (x) { return '<td class="cv-num">' + qty(x.acrescQ) + '</td>'; } },
       { key: "suprQ", title: "Supr.", cls: "cv-num", mostrar: mostrarSupr, render: function (x) { return '<td class="cv-num">' + qty(x.suprQ) + '</td>'; } },
       { key: "replanQ", title: "Replan.", cls: "cv-num", mostrar: true, render: function (x) { return '<td class="cv-num">' + qty(x.replanQ) + '</td>'; } },
+      { key: "pu", title: "PU", cls: "cv-num", mostrar: true, render: function (x) { return '<td class="cv-num">' + money(x.pu) + '</td>'; } },
       { key: "vAcresc", title: "V. Acresc.", cls: "cv-num", mostrar: mostrarAcresc, render: function (x) { return '<td class="cv-num">' + money(x.vAcresc) + '</td>'; } },
       { key: "vSupr", title: "V. Supr.", cls: "cv-num", mostrar: mostrarSupr, render: function (x) { return '<td class="cv-num">' + money(x.vSupr) + '</td>'; } },
       { key: "vReplan", title: "V. Replan.", cls: "cv-num", mostrar: true, render: function (x) { return '<td class="cv-num">' + money(x.vReplan) + '</td>'; } },
       { key: "pct", title: "%", cls: "cv-num", mostrar: false, render: function (x) { return '<td class="cv-num">' + pct(x.pctInd) + '</td>'; } },
-      { key: "pctAcum", title: "% acum.", cls: "cv-acum-col", mostrar: true, render: function (x) { return '<td class="cv-acum"><span class="fill ' + x.classe + '" style="width:' + x.pctAcum.toFixed(2) + '%"></span><span class="v">' + pct(x.pctAcum) + '</span></td>'; } },
+      { key: "pctAcum", title: "% Acum.", cls: "cv-acum-col", mostrar: true, render: function (x) { return '<td class="cv-acum"><span class="fill ' + x.classe + '" style="width:' + x.pctAcum.toFixed(2) + '%"></span><span class="v">' + pct(x.pctAcum) + '</span></td>'; } },
       { key: "classe", title: "Classe", cls: "cv-center", mostrar: true, render: function (x) { return '<td class="cv-center"><span class="cv-chip ' + x.classe + '">' + x.classe + '</span></td>'; } }
     ];
   }
@@ -489,6 +513,12 @@
       return '<th class="' + col.cls + '">' + col.title + '</th>';
     }).join("") + (cvConfAtiva() ? '<th class="cv-col-conf cv-center" title="Resultado da conferência orçamentária. Passe o mouse ou clique no símbolo para ver a explicação.">Conferência</th>' : "") + (state.processoVinculado ? '<th class="cv-col-analise cv-center">Análise</th><th class="cv-col-analise cv-col-comentario cv-center">Comentário</th>' : "") + '</tr>';
     $("cv-thead").innerHTML = header;
+    /* nomenclatura (index.html, .cv-nomenclatura): só as siglas das colunas que estão na tabela */
+    var visiveis = {};
+    colunas.forEach(function (col) { if (col.mostrar) visiveis[col.key] = true; });
+    pane.querySelectorAll(".cv-nomenclatura [data-col]").forEach(function (el) {
+      el.style.display = visiveis[el.getAttribute("data-col")] ? "" : "none";
+    });
   }
 
   function desenhaTabela() {
@@ -548,7 +578,7 @@
     var resp = await fetch(await window.urlAssinadaStorage(v.arquivo_url)); // bucket privado
     if (!resp.ok) throw new Error("Não consegui baixar o arquivo desta versão (HTTP " + resp.status + ").");
     var wb = XLSX.read(new Uint8Array(await resp.arrayBuffer()), { type: "array", cellDates: false });
-    var aoa = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: null, blankrows: false });
+    var aoa = cvNormalizarLayout(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: null, blankrows: false }));
     if (cvClassificarPlanilha(aoa) === "alteracoes") throw new Error(cvTextoSemHtml(state.avisoPlanilha));
     state.aoaAprovado = aoa;
     return state.aoaAprovado;
@@ -654,11 +684,11 @@
     ["Itens exibidos", recorte.length + " de " + state.curva.length],
     ["Gerado em", new Date().toLocaleString("pt-BR")],
     [],
-    ["#", "Conta", "Comp.", "Descrição", "UN", "Qtd.", "Acresc.", "Supr.", "Replan.", "V. Acresc.", "V. Supr.", "V. Replan.", "%", "% acum.", "Classe"]];
+    ["#", "Conta", "Comp.", "Descrição", "UN", "Qtd.", "Acresc.", "Supr.", "Replan.", "PU", "V. Acresc.", "V. Supr.", "V. Replan.", "%", "% Acum.", "Classe"]];
     recorte.forEach(function (x) {
       m.push([x.pos, x.conta, x.comp, x.desc, x.un,
       isFinite(x.qtdBase) ? x.qtdBase : null, isFinite(x.acrescQ) ? x.acrescQ : null,
-      isFinite(x.suprQ) ? x.suprQ : null, isFinite(x.replanQ) ? x.replanQ : null,
+      isFinite(x.suprQ) ? x.suprQ : null, isFinite(x.replanQ) ? x.replanQ : null, isFinite(x.pu) ? x.pu : null,
       isFinite(x.vAcresc) ? x.vAcresc : null, isFinite(x.vSupr) ? x.vSupr : null, isFinite(x.vReplan) ? x.vReplan : null,
       +(x.pctInd / 100).toFixed(6), +(x.pctAcum / 100).toFixed(6), x.classe]);
     });
@@ -671,12 +701,12 @@
   }
   function gerarXlsx() {
     var ws = XLSX.utils.aoa_to_sheet(matriz());
-    ws["!cols"] = [{ wch: 5 }, { wch: 12 }, { wch: 10 }, { wch: 70 }, { wch: 6 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 9 }, { wch: 10 }, { wch: 7 }];
+    ws["!cols"] = [{ wch: 5 }, { wch: 12 }, { wch: 10 }, { wch: 70 }, { wch: 6 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 14 }, { wch: 14 }, { wch: 14 }, { wch: 9 }, { wch: 10 }, { wch: 7 }];
     var ref = XLSX.utils.decode_range(ws["!ref"]);
     for (var r = 8; r <= ref.e.r; r++) {
-      ["F", "G", "H", "I", "J", "K", "L", "M", "N"].forEach(function (c) {
+      ["F", "G", "H", "I", "J", "K", "L", "M", "N", "O"].forEach(function (c) {
         var cell = ws[c + (r + 1)]; if (!cell || cell.t !== "n") return;
-        cell.z = (c === "M" || c === "N") ? "0.00%" : "#,##0.00";
+        cell.z = (c === "N" || c === "O") ? "0.00%" : "#,##0.00";
       });
     }
     var wb = XLSX.utils.book_new();
@@ -771,11 +801,13 @@
         vAcresc: x.v_acresc != null ? Number(x.v_acresc) : NaN,
         vSupr: x.v_suprim != null ? Number(x.v_suprim) : NaN,
         vReplan: x.v_replan != null ? Number(x.v_replan) : NaN,
+        pu: x.pu != null ? Number(x.pu) : NaN,
         valor: Number(x.valor) || 0, ord: Math.abs(Number(x.valor) || 0),
         pos: x.posicao, pctInd: Number(x.pct_individual) || 0, pctAcum: Number(x.pct_acumulado) || 0,
         classe: x.classe, dbId: x.id, statusAnalise: x.status_analise, comentario: x.comentario
       };
     });
+    itens.forEach(function (it) { if (!isFinite(it.pu)) it.pu = cvPuImplicito(it); });
 
     state.cols = []; state.dados = []; state.arquivoOriginal = null; state.aoaAprovado = null;
     state.tipoPlanilha = null; state.avisoPlanilha = "";
@@ -994,6 +1026,7 @@
           v_acresc: isFinite(x.vAcresc) ? x.vAcresc : null,
           v_suprim: isFinite(x.vSupr) ? x.vSupr : null,
           v_replan: isFinite(x.vReplan) ? x.vReplan : null,
+          pu: isFinite(x.pu) ? x.pu : null,
           valor: x.valor,
           pct_individual: x.pctInd,
           pct_acumulado: x.pctAcum,
@@ -1005,6 +1038,13 @@
       // Sem .select(): a linha 850 (carregarVersaoDb) já recarrega os itens da versão
       // logo em seguida — o retorno do insert nunca foi lido (egress, 18/09/2026).
       var insItens = await sbClient.from("curva_abc_itens").insert(itensPayload);
+      /* banco ainda sem a coluna pu (sql/add_pu_curva_abc_itens.sql não rodado): salva sem ela;
+         ao reabrir, o PU é recalculado pelo valor ÷ quantidade */
+      if (insItens.error && /\bpu\b/.test(insItens.error.message || "")) {
+        console.warn("curva_abc_itens sem a coluna pu; salvando sem o PU.", insItens.error);
+        itensPayload.forEach(function (x) { delete x.pu; });
+        insItens = await sbClient.from("curva_abc_itens").insert(itensPayload);
+      }
       if (insItens.error) throw insItens.error;
 
       if (typeof registrarAtividade === "function") {

@@ -57,6 +57,62 @@
     return null;
   }
 
+  /* ---------- layout do SIGSOP ----------
+     A matriz do replanilhamento mudou no SIGSOP (dez/2026). Antes:
+       Conta | Comp. | Descrição | UN | Qtd. | Val. | Acresc. | Suprim. | Replan. | Vl. Acresc. | Vl. Suprim. | Vl. Replan.
+     Agora:
+       Conta | Comp. | Descrição | UN | Qtd. Base | Qtd. Exec. | Valor Exec. | Qtd. (saldo) | P.U. Vigente |
+       Valor Saldo | Total Exec.+Saldo | Acresc. | Suprim. | Qtd. Final | Vl. Acresc. | Vl. Suprim.
+     O resto do sistema (Curva ABC, conferência, comparação) lê o layout antigo; esta função
+     traduz o novo para ele, sem mexer no arquivo: Qtd. Base → "Qtd.", o "Qtd." do saldo →
+     "Qtd. Saldo" (senão seria lido como quantidade contratada), Qtd. Final → "Replan." e
+     acrescenta a coluna "Vl. Replan." (Total Exec.+Saldo, ou Qtd. Final × P.U. Vigente),
+     preenchida só nos serviços alterados (com Qtd. Final), como era a antiga. Suprim. e
+     Vl. Suprim. vêm negativos no novo e passam a positivos, como no antigo.
+     Planilha que não seja do layout novo volta intacta (a função é idempotente). */
+  function normalizarReplanilhamento(aoa) {
+    if (!aoa || !aoa.length) return aoa;
+    for (var h = 0; h < Math.min(aoa.length, 40); h++) {
+      var cab = (aoa[h] || []).map(normCab);
+      var iBase = cab.indexOf("qtd base"), iFinal = cab.indexOf("qtd final");
+      if (iBase < 0 || iFinal < 0) continue;
+      var iSaldo = cab.indexOf("qtd"), iPU = cab.indexOf("p u vigente");
+      var iSupr = cab.indexOf("suprim"), iVSupr = cab.indexOf("vl suprim");
+      var iTotal = -1;
+      cab.forEach(function (c, j) { if (iTotal < 0 && /^total exec/.test(c)) iTotal = j; });
+      var largura = 0;
+      for (var i = h; i < aoa.length; i++) largura = Math.max(largura, (aoa[i] || []).length);
+      /* a nova coluna entra depois da última com cabeçalho (o SIGSOP deixa colunas vazias à direita) */
+      var iVReplan = cab.length;
+      while (iVReplan > 0 && !cab[iVReplan - 1]) iVReplan--;
+      if (iVReplan < largura && (aoa.slice(h + 1).some(function (r) { return r && r[iVReplan] != null && r[iVReplan] !== ""; }))) iVReplan = largura;
+
+      var out = aoa.slice(0, h);
+      var head = (aoa[h] || []).slice();
+      head[iBase] = "Qtd.";
+      if (iSaldo >= 0) head[iSaldo] = "Qtd. Saldo";
+      head[iFinal] = "Replan.";
+      head[iVReplan] = "Vl. Replan.";
+      out.push(head);
+      for (var k = h + 1; k < aoa.length; k++) {
+        var r = (aoa[k] || []).slice();
+        var qf = num(r[iFinal]), vr = null;
+        if (isFinite(qf)) {
+          var tot = iTotal < 0 ? NaN : num(r[iTotal]), pu = iPU < 0 ? NaN : num(r[iPU]);
+          if (isFinite(tot)) vr = tot;
+          else if (isFinite(pu)) vr = Math.round(qf * pu * 100) / 100;
+        }
+        r[iVReplan] = vr;
+        /* o layout novo traz a supressão negativa; o antigo (e o resto do sistema: fallback
+           Qtd. + Acresc. − Suprim. e "aumentou/diminuiu" da comparação) a trata como positiva */
+        [iSupr, iVSupr].forEach(function (j) { if (j >= 0 && isFinite(num(r[j]))) r[j] = Math.abs(num(r[j])); });
+        out.push(r);
+      }
+      return out;
+    }
+    return aoa;
+  }
+
   var CAMPOS_APROVADO = {
     conta: { re: /^(conta|item)$/ },
     comp: { re: /^(comp|cod|codigo)$/ },
@@ -90,6 +146,7 @@
   /* Aprovado: quantidade final = Replan. quando o serviço foi alterado; senão Qtd.
      Linhas de grupo (sem UN) ficam de fora. Serviços sem alteração entram normalmente. */
   function lerAprovado(aoa) {
+    aoa = normalizarReplanilhamento(aoa);
     var cab = mapearCabecalho(aoa || [], CAMPOS_APROVADO);
     if (!cab) return { erro: "Não achei as colunas Descrição, UN, Qtd. e Replan. no orçamento aprovado.", itens: [] };
     var itens = [], grupos = 0;
@@ -328,6 +385,7 @@
   }
 
   raiz.ConferenciaMotor = {
+    normalizarReplanilhamento: normalizarReplanilhamento,
     lerAprovado: lerAprovado, tipoPlanilha: tipoPlanilha, lerRevisado: lerRevisado, escolherAbas: escolherAbas, validar: validar,
     cruzar: cruzar, resumir: resumir, comparar: comparar,
     _interno: { normDesc: normDesc, normUn: normUn, codigoPlaceholder: codigoPlaceholder, agrupar: agrupar }
