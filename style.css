@@ -7643,3 +7643,277 @@
             .meta-stats { grid-column: 1; grid-row: 4; margin-top: 14px; }
             .meta-btn-danger { order: 4; margin-right: 0; width: 100%; }
         }
+
+
+        /* ==========================================================================
+           Checklist de Documentação do Aditivo (#modalChecklistAditivo)
+           Cada pergunta é um cartão: enunciado à esquerda, Sim/Não em pílulas à direita,
+           observação logo abaixo. A borda esquerda indica a resposta (verde = Sim,
+           laranja = Não). O rádio continua no DOM (só fica invisível), então teclado,
+           leitura de tela e a lógica de contratos.js funcionam como antes.
+           ========================================================================== */
+        .chk-aditivo-modal {
+            --chk-card-bg: #ffffff;
+            --chk-card-borda: var(--gc-slate-200);
+            --chk-fundo: var(--gc-slate-50);
+            --chk-texto: var(--gc-slate-800);
+            --chk-suave: var(--gc-slate-500);
+            --chk-sim: var(--gc-acao);
+            --chk-sim-suave: rgba(0, 114, 51, 0.10);
+            --chk-nao: #c2410c;
+            --chk-nao-suave: rgba(194, 65, 12, 0.10);
+            --chk-pilula-bg: #ffffff;
+        }
+
+        body.theme-dark .chk-aditivo-modal {
+            --chk-card-bg: rgba(255, 255, 255, 0.04);
+            --chk-card-borda: rgba(255, 255, 255, 0.10);
+            --chk-fundo: #0f251b;
+            --chk-texto: rgba(255, 255, 255, 0.92);
+            --chk-suave: rgba(255, 255, 255, 0.60);
+            --chk-sim: #4cc17c;
+            --chk-sim-suave: rgba(76, 193, 124, 0.16);
+            --chk-nao: #fb923c;
+            --chk-nao-suave: rgba(251, 146, 60, 0.16);
+            --chk-pilula-bg: rgba(255, 255, 255, 0.05);
+        }
+
+        .chk-aditivo-modal .modal-body {
+            background: var(--chk-fundo);
+            padding: 1.25rem;
+        }
+
+        .chk-aditivo-modal .modal-body > .alert {
+            border-radius: var(--gc-raio-sm);
+            margin-bottom: 0.75rem;
+        }
+
+        #formChecklistAditivo .chk-item {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto auto;
+            grid-template-areas:
+                "q sim nao"
+                "btn btn btn"
+                "obs obs obs"
+                "sub sub sub";
+            column-gap: 0.5rem;
+            align-items: center;
+            background: var(--chk-card-bg);
+            border: 1px solid var(--chk-card-borda);
+            border-left: 4px solid var(--chk-card-borda);
+            border-radius: 10px;
+            padding: 0.75rem 0.9rem;
+            margin-bottom: 0.6rem;
+            box-shadow: var(--gc-sombra-cartao);
+            transition: border-color 0.15s ease, background-color 0.15s ease;
+        }
+
+        #formChecklistAditivo .chk-item:last-child {
+            margin-bottom: 0;
+        }
+
+        #formChecklistAditivo .chk-item:has(> .form-check input[value="sim"]:checked) {
+            border-left-color: var(--chk-sim);
+        }
+
+        #formChecklistAditivo .chk-item:has(> .form-check input[value="nao"]:checked) {
+            border-left-color: var(--chk-nao);
+        }
+
+        /* "É o 1º Aditivo?": pergunta de contexto, define quais itens aparecem */
+        #formChecklistAditivo .chk-item-contexto {
+            background: var(--chk-sim-suave);
+            border-color: transparent;
+            border-left-color: var(--chk-sim);
+            box-shadow: none;
+            margin-bottom: 1rem;
+        }
+
+        #formChecklistAditivo .chk-item > .form-label {
+            grid-area: q;
+            margin: 0;
+            font-size: var(--gc-fs-corpo);
+            font-weight: 600 !important;
+            color: var(--chk-texto);
+            line-height: 1.35;
+        }
+
+        #formChecklistAditivo .chk-item > .form-check-inline:nth-of-type(1) { grid-area: sim; }
+        #formChecklistAditivo .chk-item > .form-check-inline:nth-of-type(2) { grid-area: nao; }
+
+        #formChecklistAditivo .chk-item > button[id$="_obs_toggle"] {
+            grid-area: btn;
+            justify-self: start;
+            margin: 0.35rem 0 0 !important;
+            font-size: var(--gc-fs-piso);
+            color: var(--chk-suave);
+            text-decoration: none;
+        }
+
+        #formChecklistAditivo button[id$="_obs_toggle"]:hover,
+        #formChecklistAditivo button[id$="_obs_toggle"]:focus-visible {
+            color: var(--chk-sim);
+            text-decoration: underline;
+        }
+
+        #formChecklistAditivo .chk-item > [id$="_obs_wrap"] { grid-area: obs; }
+
+        #formChecklistAditivo [id$="_obs_wrap"] textarea {
+            min-height: 5rem;
+            resize: vertical;
+            border-radius: var(--gc-raio-sm);
+        }
+
+        /* Sub-pergunta (Composições Analíticas) dentro do cartão da Composição Própria */
+        #formChecklistAditivo .chk-subitem {
+            grid-area: sub;
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto auto;
+            grid-template-areas: "q sim nao" "btn btn btn" "obs obs obs";
+            column-gap: 0.5rem;
+            align-items: center;
+            margin-top: 0.75rem;
+            padding: 0.65rem 0.8rem;
+            border-radius: var(--gc-raio-sm);
+            background: var(--chk-fundo);
+            border: 1px dashed var(--chk-card-borda);
+        }
+
+        #formChecklistAditivo .chk-subitem.d-none { display: none; }
+
+        #formChecklistAditivo .chk-subitem > .form-label {
+            grid-area: q;
+            margin: 0;
+            font-size: var(--gc-fs-rotulo);
+            font-weight: 600 !important;
+            color: var(--chk-texto);
+        }
+
+        #formChecklistAditivo .chk-subitem > .form-check-inline:nth-of-type(1) { grid-area: sim; }
+        #formChecklistAditivo .chk-subitem > .form-check-inline:nth-of-type(2) { grid-area: nao; }
+        #formChecklistAditivo .chk-subitem > button[id$="_obs_toggle"] {
+            grid-area: btn; justify-self: start; margin: 0.35rem 0 0 !important;
+            font-size: var(--gc-fs-piso); color: var(--chk-suave); text-decoration: none;
+        }
+        #formChecklistAditivo .chk-subitem > [id$="_obs_wrap"] { grid-area: obs; }
+
+        /* Sim / Não em pílulas */
+        #formChecklistAditivo .form-check-inline {
+            position: relative;
+            margin: 0;
+            padding: 0;
+            min-height: 0;
+        }
+
+        #formChecklistAditivo .form-check-inline .form-check-input {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            opacity: 0;
+            cursor: pointer;
+            z-index: 1;
+        }
+
+        #formChecklistAditivo .form-check-inline .form-check-label {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.3rem;
+            min-width: 4.25rem;
+            padding: 0.3rem 0.85rem;
+            border: 1px solid var(--chk-card-borda);
+            border-radius: 999px;
+            background: var(--chk-pilula-bg);
+            color: var(--chk-suave);
+            font-size: var(--gc-fs-rotulo);
+            font-weight: 600;
+            line-height: 1.3;
+            transition: all 0.15s ease;
+            user-select: none;
+        }
+
+        #formChecklistAditivo .form-check-inline .form-check-input[value="sim"] + .form-check-label::before {
+            content: "\F633"; font-family: "bootstrap-icons"; font-size: 1em;   /* bi-check-lg */
+        }
+
+        #formChecklistAditivo .form-check-inline .form-check-input[value="nao"] + .form-check-label::before {
+            content: "\F659"; font-family: "bootstrap-icons"; font-size: 0.85em; /* bi-x-lg */
+        }
+
+        #formChecklistAditivo .form-check-inline .form-check-input:not(:disabled):hover + .form-check-label {
+            border-color: var(--chk-suave);
+            color: var(--chk-texto);
+        }
+
+        #formChecklistAditivo .form-check-inline .form-check-input:focus-visible + .form-check-label {
+            outline: 2px solid var(--chk-sim);
+            outline-offset: 2px;
+        }
+
+        #formChecklistAditivo .form-check-inline .form-check-input[value="sim"]:checked + .form-check-label {
+            background: var(--chk-sim);
+            border-color: var(--chk-sim);
+            color: #ffffff;
+        }
+
+        #formChecklistAditivo .form-check-inline .form-check-input[value="nao"]:checked + .form-check-label {
+            background: var(--chk-nao);
+            border-color: var(--chk-nao);
+            color: #ffffff;
+        }
+
+        body.theme-dark #formChecklistAditivo .form-check-inline .form-check-input:checked + .form-check-label {
+            color: #0b1f16;
+        }
+
+        /* Somente leitura: a resposta marcada continua com cor cheia; a outra esmaece */
+        #formChecklistAditivo .form-check-inline .form-check-input:disabled { cursor: default; }
+        #formChecklistAditivo .form-check-inline .form-check-input:disabled + .form-check-label { opacity: 1; }
+        #formChecklistAditivo .form-check-inline .form-check-input:disabled:not(:checked) + .form-check-label { opacity: 0.4; }
+
+        /* Rodapé: progresso */
+        .chk-progresso {
+            display: flex;
+            align-items: center;
+            gap: 0.6rem;
+            font-size: var(--gc-fs-piso);
+            color: var(--chk-suave);
+        }
+
+        .chk-progresso-barra {
+            width: 120px;
+            height: 6px;
+            border-radius: 999px;
+            background: var(--chk-card-borda);
+            overflow: hidden;
+        }
+
+        .chk-progresso-barra > span {
+            display: block;
+            height: 100%;
+            width: 0;
+            border-radius: inherit;
+            background: var(--chk-nao);
+            transition: width 0.2s ease, background-color 0.2s ease;
+        }
+
+        .chk-progresso.chk-progresso-completo .chk-progresso-barra > span { background: var(--chk-sim); }
+        .chk-progresso.chk-progresso-completo .chk-progresso-texto { color: var(--chk-sim); font-weight: 600; }
+
+        @media (max-width: 575.98px) {
+            #formChecklistAditivo .chk-item,
+            #formChecklistAditivo .chk-subitem {
+                grid-template-columns: auto auto minmax(0, 1fr);
+                grid-template-areas:
+                    "q q q"
+                    "sim nao ."
+                    "btn btn btn"
+                    "obs obs obs"
+                    "sub sub sub";
+                row-gap: 0.5rem;
+            }
+
+            .chk-progresso-barra { width: 70px; }
+        }

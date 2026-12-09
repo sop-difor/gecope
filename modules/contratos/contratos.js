@@ -322,6 +322,36 @@ function toggleObsChecklistManual(itemKey) {
     }
 }
 
+// Progresso do checklist no rodapé do modal: conta só as perguntas visíveis no momento
+// (itens do 1º aditivo, Composições Analíticas e o modo "apenas supressão" mudam o total).
+function atualizarProgressoChecklistAditivo() {
+    const form = document.getElementById('formChecklistAditivo');
+    const texto = document.getElementById('chk_progresso_texto');
+    const fill = document.getElementById('chk_progresso_fill');
+    if (!form || !texto || !fill) return;
+    const grupos = new Map();
+    form.querySelectorAll('input[type="radio"]').forEach(r => {
+        const item = r.closest('.chk-item, .chk-subitem') || r;
+        if (item.getClientRects().length === 0) return; // oculto
+        grupos.set(r.name, grupos.get(r.name) || r.checked);
+    });
+    const total = grupos.size;
+    const respondidos = [...grupos.values()].filter(Boolean).length;
+    const pct = total ? Math.round((respondidos / total) * 100) : 0;
+    fill.style.width = `${pct}%`;
+    texto.textContent = `${respondidos} de ${total} respondidos`;
+    document.getElementById('chk_progresso').classList.toggle('chk-progresso-completo', total > 0 && respondidos === total);
+}
+
+function ligarProgressoChecklistAditivo() {
+    const form = document.getElementById('formChecklistAditivo');
+    const modal = document.getElementById('modalChecklistAditivo');
+    if (form) form.addEventListener('change', atualizarProgressoChecklistAditivo);
+    if (modal) modal.addEventListener('shown.bs.modal', atualizarProgressoChecklistAditivo);
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', ligarProgressoChecklistAditivo);
+else ligarProgressoChecklistAditivo();
+
 function resetarFormChecklistAditivo() {
     const form = document.getElementById('formChecklistAditivo');
     if (!form) return;
@@ -425,6 +455,7 @@ function preencherFormChecklist(registro, desabilitar) {
         const form = document.getElementById('formChecklistAditivo');
         form.querySelectorAll('input, textarea').forEach(el => { el.disabled = true; });
     }
+    atualizarProgressoChecklistAditivo();
 }
 
 function cancelarChecklistAditivo() {
