@@ -675,6 +675,11 @@ function applyRoleToUI(rawRole) {
     if (deepLinkPane && deepLinkPane !== 'pane-home' && document.getElementById(deepLinkPane)) {
         showPane(deepLinkPane);
     }
+    // Editor de composição tem endereço próprio (#composicao/editar/123): abre no login e ao
+    // recarregar a página já logado. setTimeout: depois do resto desta função (abas liberadas).
+    if (typeof rotearEditorComposicao === 'function' && /^#composicao\//.test(location.hash)) {
+        setTimeout(() => rotearEditorComposicao(), 0);
+    }
 
     // Caso especial: Selecionar a primeira aba visível se a atual sumir
     const activeTab = document.querySelector('.nav-link.active');

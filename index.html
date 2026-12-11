@@ -25,6 +25,7 @@
     <link rel="stylesheet" href="modules/processos/tratativas.css">
     <link rel="stylesheet" href="modules/processos/tratativas-painel.css">
     <link rel="stylesheet" href="modules/processos/mesa.css">
+    <link rel="stylesheet" href="modules/composicoes/composicoes.css">
 
     <!-- Scripts Críticos e Bibliotecas (Mantidos) -->
     <link rel="preconnect" href="https://qexdnxqmiaarzwwwrcor.supabase.co" crossorigin>
@@ -2464,48 +2465,210 @@
                 <div class="tab-pane fade" id="pane-composicoes">
                     <div class="page-wrapper pt-0">
 
+                        <div id="cp-vista-lista">
                         <div class="gc-page-head">
-                            <p class="gc-page-head-desc">Banco de composições de preço, organizado por categoria.</p>
+                            <p class="gc-page-head-desc">Composições de preço unitário: oficiais da SOP/GEROA e elaboradas pela fiscalização.</p>
                             <div class="gc-page-head-actions">
-                                <button class="btn btn-sm btn-outline-success fw-bold admin-only" data-bs-toggle="modal"
-                                    data-bs-target="#modalCadastrarComposicao">
-                                    <i class="bi bi-cloud-plus me-1"></i> Upload de composição
-                                </button>
                                 <button id="btn-nova-comp-analitica" class="btn btn-sm btn-primary fw-bold"
                                     style="display: none;" onclick="abrirCriadorComposicao()">
-                                    <i class="bi bi-calculator me-1"></i> Nova composição analítica
+                                    <i class="bi bi-plus-lg me-1"></i> Nova composição
                                 </button>
                             </div>
                         </div>
 
-                        <section class="filters-card">
-                            <div class="filters-title">Filtros de consulta (Composições)</div>
-                            <div class="row g-2">
-                                <div class="col">
-                                    <div class="input-group input-group-sm">
-                                        <input type="text" id="comp-search" class="form-control"
-                                            placeholder="Digite o nome da composição, categoria ou tipo de arquivo...">
-                                        <span class="input-group-text bg-white text-muted"><i
-                                                class="bi bi-search"></i></span>
-                                    </div>
+                        <!-- Lista de composições: modules/composicoes/composicoes_lista.js -->
+                        <section class="cp-barra">
+                            <div class="cp-abas" role="tablist" aria-label="Grupos de composições">
+                                <button type="button" class="cp-aba" role="tab" data-aba="minhas">Minhas <span class="cp-aba-n" id="cp-n-minhas"></span></button>
+                                <button type="button" class="cp-aba" role="tab" data-aba="equipe">Fiscalização <span class="cp-aba-n" id="cp-n-equipe"></span></button>
+                                <button type="button" class="cp-aba" role="tab" data-aba="sop">SOP/GEROA <span class="cp-aba-n" id="cp-n-sop"></span></button>
+                            </div>
+                            <div class="cp-filtros">
+                                <label class="cp-busca">
+                                    <i class="bi bi-search" aria-hidden="true"></i>
+                                    <input type="search" id="comp-search" placeholder="Buscar por código ou descrição" autocomplete="off" aria-label="Buscar composições">
+                                </label>
+                                <select id="cp-filtro-autor" class="form-select form-select-sm d-none" aria-label="Filtrar por autor">
+                                    <option value="">Todos os fiscais</option>
+                                </select>
+                                <div class="form-check cp-check">
+                                    <input class="form-check-input" type="checkbox" id="cp-filtro-pendentes">
+                                    <label class="form-check-label" for="cp-filtro-pendentes">Só com comentários pendentes</label>
                                 </div>
-                                <div class="col-auto">
-                                    <button id="btn-comp-clear" class="btn btn-sm btn-grid-clear px-3"
-                                        style="height: 31px; line-height: 1;">
-                                        Limpar
-                                    </button>
-                                </div>
+                                <button id="btn-comp-clear" type="button" class="btn btn-sm btn-link cp-limpar">Limpar filtros</button>
                             </div>
                         </section>
 
-                        <div class="accordion accordion-flush mt-3" id="accordionComposicoes">
-                            <div class="text-center py-5 text-muted">
-                                <div class="spinner-border text-success mb-3" role="status"
-                                    style="width: 3rem; height: 3rem;">
+                        <div class="cp-tabela-wrap">
+                            <table class="cp-tabela" id="cp-tabela">
+                                <thead>
+                                    <tr>
+                                        <th data-ordem="codigo" tabindex="0" class="cp-col-cod">Código <i class="cp-seta bi"></i></th>
+                                        <th data-ordem="descricao" tabindex="0">Descrição <i class="cp-seta bi"></i></th>
+                                        <th class="cp-col-un">Unid.</th>
+                                        <th data-ordem="custo_unitario" tabindex="0" class="cp-col-num">Custo unitário <i class="cp-seta bi"></i></th>
+                                        <th class="cp-col-autor">Autor</th>
+                                        <th data-ordem="created_at" tabindex="0" class="cp-col-data">Criada em <i class="cp-seta bi"></i></th>
+                                        <th class="cp-col-sit">Situação</th>
+                                        <th class="cp-col-acoes"><span class="visually-hidden">Ações</span></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="cp-tbody">
+                                    <tr><td colspan="8" class="cp-vazio"><span class="spinner-border spinner-border-sm me-2"></span>Carregando composições…</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="cp-rodape">
+                            <span id="cp-contagem"></span>
+                            <div id="cp-paginacao" class="cp-paginacao"></div>
+                        </div>
+                        </div>
+
+                        <!-- Editor de composição (página própria): modules/composicoes/composicoes_editor.js -->
+                        <div id="cp-editor" class="cp-editor d-none">
+                            <div class="cp-ed-topo">
+                                <button type="button" class="cp-ed-voltar" id="cp-ed-voltar"><i class="bi bi-arrow-left"></i> Composições</button>
+                                <div class="cp-ed-titulo">
+                                    <h2 id="titulo-editor-composicao">Nova composição</h2>
+                                    <span id="cp-ed-versao-atual" class="cp-ed-sub"></span>
+                                    <span id="cp-ed-estado" class="cp-ed-sub" aria-live="polite"></span>
+                                    <div id="aviso-origem-composicao" class="cp-ed-origem d-none"></div>
                                 </div>
-                                <div class="fw-bold text-secondary">Carregando composições...</div>
+                                <div class="cp-ed-acoes">
+                                    <button type="button" class="btn btn-sm btn-outline-secondary d-none" id="cp-ed-descartar">Descartar alterações</button>
+                                    <button type="button" class="btn btn-sm btn-primary fw-bold" id="btn-salvar-comp-analitica" title="Salvar (Ctrl+S)"><i class="bi bi-check-lg me-1"></i>Salvar composição</button>
+                                </div>
+                            </div>
+                            <div id="cp-ed-rascunho" class="cp-ed-rascunho d-none" role="status"></div>
+                            <div id="cp-ed-aviso" class="cp-ed-aviso" role="status" aria-live="polite"></div>
+
+                            <div class="cp-ed-grade" id="cp-ed-grade">
+                                <div class="cp-ed-principal">
+                                    <section class="cp-ed-cartao">
+                                        <h3>Dados gerais</h3>
+                                        <form id="formComposicaoAnalitica" class="row g-3" autocomplete="off">
+                                            <input type="hidden" id="edit-id-composicao" name="id">
+                                            <input type="hidden" id="comp-origem-sop">
+                                            <div class="col-sm-4 col-lg-3 col-xxl-2">
+                                                <label class="form-label" for="comp-codigo">Código *</label>
+                                                <input type="text" class="form-control form-control-sm" name="codigo" id="comp-codigo" required
+                                                    placeholder="Ex.: CXX72" title="Único em toda a biblioteca (inclui as composições da SOP)">
+                                                <div class="invalid-feedback d-block" id="cp-ed-codigo-msg"></div>
+                                            </div>
+                                            <div class="col-sm-3 col-lg-2">
+                                                <label class="form-label" for="comp-unidade">Unidade *</label>
+                                                <input type="text" class="form-control form-control-sm" name="unidade" id="comp-unidade" required placeholder="Ex.: M2">
+                                            </div>
+                                            <div class="col-sm-5 col-lg-3 col-xxl-2">
+                                                <label class="form-label" for="comp-data">Data-base</label>
+                                                <input type="date" class="form-control form-control-sm" name="data_base" id="comp-data">
+                                            </div>
+                                            <div class="col-12">
+                                                <label class="form-label" for="comp-descricao">Descrição *</label>
+                                                <textarea class="form-control form-control-sm" name="descricao" id="comp-descricao" rows="2" required
+                                                    placeholder="Descreva o serviço como deve aparecer no orçamento"></textarea>
+                                            </div>
+                                        </form>
+                                    </section>
+
+                                    <section class="cp-ed-cartao">
+                                        <div class="cp-ed-cartao-topo">
+                                            <h3>Itens</h3>
+                                            <span id="cp-ed-n-itens" class="cp-ed-sub"></span>
+                                        </div>
+                                        <div class="cp-ed-busca-linha">
+                                            <div class="cp-ed-busca">
+                                                <i class="bi bi-search" aria-hidden="true"></i>
+                                                <input type="text" id="cp-ed-busca" placeholder="Incluir item: digite o código ou parte da descrição"
+                                                    autocomplete="off" role="combobox" aria-expanded="false" aria-controls="cp-ed-resultados">
+                                                <div id="cp-ed-resultados" class="cp-ed-resultados d-none" role="listbox"></div>
+                                            </div>
+                                            <div class="cp-ed-ref">
+                                                <label class="cp-ed-seg cp-ed-seg-grupo" title="Grupo em que o próximo item entra (dá para trocar depois na coluna Grupo)">
+                                                    <span>Incluir como</span>
+                                                    <select id="cp-ed-grupo">
+                                                        <option value="MAO_DE_OBRA">Mão de obra</option>
+                                                        <option value="MATERIAL" selected>Material</option>
+                                                        <option value="EQUIPAMENTOS">Equipamento</option>
+                                                        <option value="SERVICO">Serviço</option>
+                                                    </select>
+                                                    <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                                                </label>
+                                                <label class="cp-ed-seg" title="Tabela onde a busca procura">
+                                                    <span>Tabela</span>
+                                                    <select id="cp-ed-fonte">
+                                                        <option value="SEINFRA" selected>SEINFRA</option>
+                                                        <option value="SINAPI">SINAPI</option>
+                                                        <option value="ORSE">ORSE</option>
+                                                    </select>
+                                                    <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                                                </label>
+                                                <label class="cp-ed-seg">
+                                                    <span>Versão</span>
+                                                    <select id="cp-ed-versao"></select>
+                                                    <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                                                </label>
+                                                <label class="cp-ed-seg">
+                                                    <span>Encargos</span>
+                                                    <select id="cp-ed-encargos">
+                                                        <option value="Desonerada" selected>Desonerada</option>
+                                                        <option value="Onerada">Onerada</option>
+                                                    </select>
+                                                    <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                                                </label>
+                                            </div>
+                                        </div>
+                                        <div class="cp-ed-manual">
+                                            Não está na tabela?
+                                            <button type="button" class="btn btn-link btn-sm" data-fonte-manual="MERCADO"><i class="bi bi-shop me-1"></i>Cotação de mercado</button>
+                                            <button type="button" class="btn btn-link btn-sm" data-fonte-manual="OUTRAS"><i class="bi bi-journal-plus me-1"></i>Outra fonte</button>
+                                        </div>
+                                        <div class="cp-ed-tabela-wrap">
+                                            <table class="cp-ed-tabela" id="tabela-itens-composicao">
+                                                <thead>
+                                                    <tr>
+                                                        <th>Item</th>
+                                                        <th class="cp-ed-col-grupo">Grupo</th>
+                                                        <th class="cp-ed-col-un">Unid.</th>
+                                                        <th class="cp-ed-col-num">Coeficiente</th>
+                                                        <th class="cp-ed-col-num">Preço</th>
+                                                        <th class="cp-ed-col-num">Total</th>
+                                                        <th><span class="visually-hidden">Ações</span></th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody id="tbody-itens-composicao"></tbody>
+                                            </table>
+                                        </div>
+                                    </section>
+                                </div>
+
+                                <aside class="cp-ed-lateral">
+                                    <section class="cp-ed-cartao cp-ed-resumo">
+                                        <h3>Resumo</h3>
+                                        <dl>
+                                            <div><dt><i class="cp-ed-ponto cp-g-MAO_DE_OBRA"></i>Mão de obra</dt><dd id="total-mao-de-obra">R$ 0,00</dd></div>
+                                            <div><dt><i class="cp-ed-ponto cp-g-MATERIAL"></i>Materiais</dt><dd id="total-material">R$ 0,00</dd></div>
+                                            <div><dt><i class="cp-ed-ponto cp-g-EQUIPAMENTOS"></i>Equipamentos</dt><dd id="total-equipamentos">R$ 0,00</dd></div>
+                                            <div><dt><i class="cp-ed-ponto cp-g-SERVICO"></i>Serviços</dt><dd id="total-servico">R$ 0,00</dd></div>
+                                            <div id="cp-ed-linha-encargos" class="d-none"><dt><i class="cp-ed-ponto cp-g-ENCARGOS"></i>Encargos complementares</dt><dd id="total-encargos">R$ 0,00</dd></div>
+                                            <div id="cp-ed-part" class="cp-ed-part"></div>
+                                            <div class="cp-ed-resumo-forte"><dt>Custo direto</dt><dd id="total-direto">R$ 0,00</dd></div>
+                                            <div class="cp-ed-resumo-campo">
+                                                <dt><label for="comp-bdi">BDI</label></dt>
+                                                <dd><span class="cp-ed-pct"><input type="text" id="comp-bdi" name="bdi" value="0,00" inputmode="decimal" oninput="formatMoneyInput(this)"> %</span><span id="total-bdi">R$ 0,00</span></dd>
+                                            </div>
+                                            <div class="cp-ed-resumo-campo">
+                                                <dt><label for="comp-desconto">Desconto</label></dt>
+                                                <dd><span class="cp-ed-pct"><input type="text" id="comp-desconto" name="desconto" value="0,00" inputmode="decimal" oninput="formatMoneyInput(this)"> %</span><span id="total-desconto">R$ 0,00</span></dd>
+                                            </div>
+                                        </dl>
+                                        <div class="cp-ed-final"><span>Custo unitário</span><strong id="total-geral">R$ 0,00</strong></div>
+                                    </section>
+                                    <section id="alertas-consistencia-composicao" class="cp-ed-cartao cp-ed-alertas d-none" aria-live="polite"></section>
+                                </aside>
                             </div>
                         </div>
+
 
                     </div>
                 </div>
@@ -3668,424 +3831,159 @@
                             </div>
                         </div>
                     </div>
-                <!-- MODAL CRIAR COMPOSIÇÃO ANALÍTICA -->
-                <div class="modal fade" id="modalCriarComposicaoAnalitica" tabindex="-1" aria-hidden="true"
-                    data-bs-backdrop="static">
-                    <div class="modal-dialog modal-xl modal-dialog-scrollable" style="max-width: 75%;">
-                        <div class="modal-content">
-                            <div class="modal-header bg-primary text-white">
-                                <h5 class="modal-title"><i class="bi bi-calculator me-2"></i>Nova Composição Analítica
-                                </h5>
-                                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"
-                                    aria-label="Close"></button>
+            </div>
+            <!-- Incluir item manual (cotação de mercado / outra fonte) — composicoes.js: abrirModalBuscarItem.
+                 Os itens de SEINFRA/SINAPI/ORSE entram pela busca da própria página do editor. -->
+            <div class="modal fade cp-mi" id="modalBuscarItemComposicao" tabindex="-1" aria-hidden="true"
+                aria-labelledby="cp-mi-titulo" data-bs-backdrop="static">
+                <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+                    <div class="modal-content">
+                        <div class="modal-header">
+                            <div>
+                                <h5 class="modal-title" id="cp-mi-titulo">Incluir item fora das tabelas</h5>
+                                <p class="cp-mi-sub">Para o que não está em SEINFRA, SINAPI ou ORSE.</p>
                             </div>
-                            <div class="modal-body bg-light">
-                                <!-- CABEALHO DA COMPOSIÇÃO -->
-                                <div class="card mb-3 shadow-sm">
-                                    <div class="card-body">
-                                        <h6 class="card-title text-muted mb-3 fw-bold"
-                                            style="font-size: 0.8rem;">Dados Gerais</h6>
-                                        <form id="formComposicaoAnalitica">
-                                            <input type="hidden" id="edit-id-composicao" name="id">
-                                            <div class="row g-2 align-items-end">
-                                                <div class="col-md-1">
-                                                    <label class="form-label small fw-bold">Código *</label>
-                                                    <input type="text" class="form-control form-control-sm"
-                                                        name="codigo" id="comp-codigo" required
-                                                        title="Obrigatório e único em toda a biblioteca (inclui as composições da SOP)">
-                                                </div>
-                                                <div class="col">
-                                                    <label class="form-label small fw-bold">Descrição</label>
-                                                    <input type="text" class="form-control form-control-sm"
-                                                        name="descricao" id="comp-descricao" required>
-                                                </div>
-                                                <div class="col-md-1">
-                                                    <label class="form-label small fw-bold">Unid.</label>
-                                                    <input type="text" class="form-control form-control-sm"
-                                                        name="unidade" id="comp-unidade">
-                                                </div>
-                                                <div class="col-md-auto">
-                                                    <label class="form-label small fw-bold">Elaboração</label>
-                                                    <input type="date" class="form-control form-control-sm"
-                                                        name="data_base" id="comp-data">
-                                                </div>
-                                                <div class="col-md-1">
-                                                    <label class="form-label small fw-bold">BDI %</label>
-                                                    <input type="text" class="form-control form-control-sm" name="bdi"
-                                                        id="comp-bdi" value="0,00" oninput="formatMoneyInput(this)"
-                                                        onchange="renderizarItensComposicao(); atualizarCalculosComposicao();">
-                                                </div>
-                                                <div class="col-md-1">
-                                                    <label class="form-label small fw-bold">Desc %</label>
-                                                    <input type="text" class="form-control form-control-sm"
-                                                        name="desconto" id="comp-desconto" value="0,00"
-                                                        oninput="formatMoneyInput(this)"
-                                                        onchange="renderizarItensComposicao(); atualizarCalculosComposicao();">
-                                                </div>
-                                            </div>
-                                        </form>
-                                    </div>
-                                </div>
+                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fechar"></button>
+                        </div>
+                        <div class="cp-mi-modos" role="tablist" aria-label="Origem do preço">
+                            <button type="button" role="tab" data-modo="MERCADO">
+                                <i class="bi bi-shop"></i>
+                                <span><strong>Cotação de mercado</strong><small>Preços de fornecedores, com atualização por índice</small></span>
+                            </button>
+                            <button type="button" role="tab" data-modo="OUTRAS">
+                                <i class="bi bi-journal-text"></i>
+                                <span><strong>Outra fonte</strong><small>Preço tirado de outra tabela ou referência</small></span>
+                            </button>
+                        </div>
+                        <input type="hidden" id="busca-item-fonte" value="MERCADO">
 
-                                <!-- LISTA DE ITENS -->
-                                <div class="card shadow-sm">
-                                    <div
-                                        class="card-header bg-white d-flex justify-content-between align-items-center py-2">
-                                        <h6 class="mb-0 fw-bold text-dark" style="font-size: 0.9rem;">Itens da
-                                            Composição
-                                        </h6>
-                                        <button type="button" class="btn btn-sm btn-outline-primary"
-                                            onclick="abrirModalBuscarItem()">
-                                            <i class="bi bi-plus-lg me-1"></i> Adicionar Item
+                        <div class="modal-body">
+                            <!-- COTAÇÃO DE MERCADO -->
+                            <div id="form-cadastro-mercado">
+                                <section class="cp-mi-secao">
+                                    <h6><span class="cp-mi-n">1</span>Item</h6>
+                                    <div class="row g-3">
+                                        <div class="col-12">
+                                            <label class="form-label" for="mercado-desc">Descrição</label>
+                                            <textarea class="form-control form-control-sm" id="mercado-desc" rows="2"
+                                                placeholder="Ex.: Equipamento de ar-condicionado split 18.000 BTUs"></textarea>
+                                        </div>
+                                        <div class="col-6 col-md-3">
+                                            <label class="form-label" for="mercado-unid">Unidade</label>
+                                            <input type="text" class="form-control form-control-sm" id="mercado-unid" placeholder="UN">
+                                        </div>
+                                        <div class="col-6 col-md-3">
+                                            <label class="form-label" for="mercado-coef">Coeficiente</label>
+                                            <input type="number" class="form-control form-control-sm cp-mi-num" id="mercado-coef"
+                                                value="1.00" min="0" step="0.0001" oninput="atualizarResumoItemManual()">
+                                        </div>
+                                    </div>
+                                </section>
+
+                                <section class="cp-mi-secao">
+                                    <h6><span class="cp-mi-n">2</span>Preço</h6>
+                                    <div class="cp-mi-fornecedores">
+                                        <div class="cp-mi-forn-cab"><span>Fornecedor</span><span>Valor cotado</span><span></span></div>
+                                        <div id="container-fornecedores"></div>
+                                        <button type="button" class="btn btn-link btn-sm cp-mi-add" onclick="adicionarLinhaFornecedor(true)">
+                                            <i class="bi bi-plus-circle me-1"></i>Adicionar fornecedor
                                         </button>
                                     </div>
-                                    <div class="card-body p-0">
-                                        <div class="table-responsive">
-                                            <table class="table table-hover table-sm align-middle mb-0"
-                                                id="tabela-itens-composicao" style="font-size: 0.85rem;">
-                                                <thead class="table-light text-center">
-                                                    <tr>
-                                                        <th style="width: 12%">Origem</th>
-                                                        <th style="width: 7%">Código</th>
-                                                        <th style="width: 55%">Descrição</th>
-                                                        <th style="width: 4%">Unid.</th>
-                                                        <th style="width: 6%">Coef.</th>
-                                                        <th style="width: 6%">Preço</th>
-                                                        <th style="width: 6%">Total</th>
-                                                        <th style="width: 4%">Ações</th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody id="tbody-itens-composicao">
-                                                    <!-- Itens serão inseridos aqui via JS -->
-                                                    <tr class="text-center text-muted" id="placeholder-itens-vazio">
-                                                        <td colspan="8" class="py-4">Nenhum item adicionado. Clique em
-                                                            "Adicionar Item".</td>
-                                                    </tr>
-                                                </tbody>
-                                            </table>
+                                    <div class="cp-mi-adocao">
+                                        <div class="cp-mi-seg" role="radiogroup" aria-label="Preço adotado">
+                                            <input type="radio" class="btn-check" name="mercado-metodo-preco" id="metodo-menor" value="MENOR" checked onchange="calcularPrecoAdotado()">
+                                            <label for="metodo-menor">Menor preço</label>
+                                            <input type="radio" class="btn-check" name="mercado-metodo-preco" id="metodo-media" value="MEDIA" onchange="calcularPrecoAdotado()">
+                                            <label for="metodo-media">Média</label>
+                                        </div>
+                                        <div class="cp-mi-preco">
+                                            <label class="form-label" for="mercado-preco">Preço unitário adotado</label>
+                                            <div class="input-group input-group-sm">
+                                                <span class="input-group-text">R$</span>
+                                                <input type="text" class="form-control cp-mi-num" id="mercado-preco" inputmode="decimal"
+                                                    oninput="formatMoneyInput(this)" placeholder="0,00">
+                                            </div>
                                         </div>
                                     </div>
-                                    <div
-                                        class="card-footer bg-light d-flex flex-wrap justify-content-around align-items-center">
-                                        <div class="text-center">
-                                            <small class="text-muted d-block" style="font-size:0.75rem">Material</small>
-                                            <span class="fw-bold text-secondary" id="total-material">R$ 0,00</span>
+                                    <p class="cp-mi-dica">Com fornecedores informados, o preço é calculado pelo critério escolhido. Sem fornecedores, digite o preço.</p>
+                                </section>
+
+                                <details class="cp-mi-secao cp-mi-indice" id="mercado-indice">
+                                    <summary>
+                                        <h6><span class="cp-mi-n">3</span>Atualizar por índice <small>opcional</small></h6>
+                                        <span class="cp-mi-indice-res">Preço atualizado <strong id="mercado-preco-calc">R$ 0,00</strong></span>
+                                    </summary>
+                                    <p class="cp-mi-dica">Corrige o preço da data da cotação para a data-base do orçamento pela variação do índice (INCC-DI).</p>
+                                    <div class="cp-mi-indice-grade">
+                                        <fieldset>
+                                            <legend>Cotação</legend>
+                                            <label class="form-label" for="mercado-data-ini">Mês</label>
+                                            <input type="text" class="form-control form-control-sm" id="mercado-data-ini" placeholder="MM/AAAA" maxlength="7" inputmode="numeric" oninput="formatMonthYearInput(this)">
+                                            <label class="form-label" for="mercado-ind-ini">Índice</label>
+                                            <input type="text" class="form-control form-control-sm cp-mi-num" id="mercado-ind-ini" placeholder="0,000" inputmode="decimal" oninput="formatIndexInput(this)">
+                                        </fieldset>
+                                        <i class="bi bi-arrow-right cp-mi-seta" aria-hidden="true"></i>
+                                        <fieldset>
+                                            <legend>Data-base do orçamento</legend>
+                                            <label class="form-label" for="mercado-data-fin">Mês</label>
+                                            <input type="text" class="form-control form-control-sm" id="mercado-data-fin" placeholder="MM/AAAA" maxlength="7" inputmode="numeric" oninput="formatMonthYearInput(this)">
+                                            <label class="form-label" for="mercado-ind-fin">Índice</label>
+                                            <input type="text" class="form-control form-control-sm cp-mi-num" id="mercado-ind-fin" placeholder="0,000" inputmode="decimal" oninput="formatIndexInput(this)">
+                                        </fieldset>
+                                    </div>
+                                    <div class="cp-mi-indice-acoes">
+                                        <button type="button" class="btn btn-sm btn-outline-primary" id="btn-buscar-incc" onclick="buscarIndicesAutomatico()">
+                                            <i class="bi bi-cloud-download me-1"></i>Buscar INCC-DI dos dois meses
+                                        </button>
+                                        <a href="https://sindusconce.com.br/indices-economicos/" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-link">
+                                            Consultar no Sinduscon-CE <i class="bi bi-box-arrow-up-right ms-1"></i>
+                                        </a>
+                                    </div>
+                                </details>
+                            </div>
+
+                            <!-- OUTRA FONTE -->
+                            <div id="form-cadastro-outras" class="d-none">
+                                <section class="cp-mi-secao">
+                                    <div class="row g-3">
+                                        <div class="col-12">
+                                            <label class="form-label" for="outras-desc">Descrição</label>
+                                            <textarea class="form-control form-control-sm" id="outras-desc" rows="2"
+                                                placeholder="Descreva o item como deve aparecer na composição"></textarea>
                                         </div>
-                                        <div class="text-center">
-                                            <small class="text-muted d-block" style="font-size:0.75rem">MÃO DE
-                                                OBRA</small>
-                                            <span class="fw-bold text-secondary" id="total-mao-de-obra">R$ 0,00</span>
+                                        <div class="col-6 col-md-3">
+                                            <label class="form-label" for="outras-unid">Unidade</label>
+                                            <input type="text" class="form-control form-control-sm" id="outras-unid" placeholder="UN">
                                         </div>
-                                        <div class="text-center">
-                                            <small class="text-muted d-block"
-                                                style="font-size:0.75rem">Equipamentos</small>
-                                            <span class="fw-bold text-secondary" id="total-equipamentos">R$ 0,00</span>
+                                        <div class="col-6 col-md-4">
+                                            <label class="form-label" for="outras-preco">Preço unitário</label>
+                                            <div class="input-group input-group-sm">
+                                                <span class="input-group-text">R$</span>
+                                                <input type="text" class="form-control cp-mi-num" id="outras-preco" inputmode="decimal"
+                                                    oninput="formatMoneyInput(this)" placeholder="0,00">
+                                            </div>
                                         </div>
-                                        <div class="text-center">
-                                            <small class="text-muted d-block" style="font-size:0.75rem">Serviços</small>
-                                            <span class="fw-bold text-secondary" id="total-servico">R$ 0,00</span>
-                                        </div>
-                                        <div class="border-start ps-3 text-center">
-                                            <small class="text-muted d-block" style="font-size:0.75rem">Total BDI</small>
-                                            <span class="fw-bold text-primary" id="total-bdi">R$ 0,00</span>
-                                        </div>
-                                        <div class="text-center">
-                                            <small class="text-muted d-block" style="font-size:0.75rem">TOTAL
-                                                DESC.</small>
-                                            <span class="fw-bold text-danger" id="total-desconto">R$ 0,00</span>
-                                        </div>
-                                        <div class="border-start ps-3 text-center">
-                                            <small class="text-muted d-block" style="font-size:0.75rem">CUSTO TOTAL
-                                                UNIT.</small>
-                                            <span class="fw-bold text-success fs-5" id="total-geral">R$ 0,00</span>
+                                        <div class="col-6 col-md-3">
+                                            <label class="form-label" for="outras-coef">Coeficiente</label>
+                                            <input type="number" class="form-control form-control-sm cp-mi-num" id="outras-coef"
+                                                value="1.00" min="0" step="0.0001" oninput="atualizarResumoItemManual()">
                                         </div>
                                     </div>
-                                </div>
+                                </section>
                             </div>
-                            <div class="modal-footer bg-light">
-                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Fechar</button>
-                                <button type="button" class="btn btn-success fw-bold" id="btn-salvar-comp-analitica"
-                                    onclick="salvarComposicaoAnalitica()">
-                                    <i class="bi bi-check-lg me-1"></i> Salvar composição
-                                </button>
+                        </div>
+
+                        <div class="modal-footer cp-mi-rodape">
+                            <div class="cp-mi-total" aria-live="polite">
+                                <span id="cp-mi-conta">R$ 0,00 × 1</span>
+                                <strong id="outras-valor-total-calc">R$ 0,00</strong>
                             </div>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                            <button type="button" class="btn btn-sm btn-primary fw-bold" id="cp-mi-incluir"><i class="bi bi-plus-lg me-1"></i>Incluir na composição</button>
                         </div>
                     </div>
                 </div>
             </div>
-            <div class="modal fade" id="modalExportarComposicao" tabindex="-1" aria-hidden="true">
-                <div class="modal-dialog modal-sm modal-dialog-centered">
-                    <div class="modal-content">
-                        <div class="modal-header">
-                            <h5 class="modal-title fs-6 fw-bold">Baixar Composição</h5>
-                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                        </div>
-                        <div class="modal-body text-center">
-                            <p class="small text-muted mb-3">Escolha o formato do arquivo:</p>
-                            <div class="d-grid gap-2">
-                                <button class="btn btn-outline-success py-2" onclick="exportarComposicao('PDF')">
-                                    <i class="bi bi-file-earmark-pdf fs-5"></i><br>
-                                    <span class="fw-bold">PDF</span>
-                                </button>
-                                <button class="btn btn-outline-primary py-2" onclick="exportarComposicao('DOCX')">
-                                    <i class="bi bi-file-earmark-word fs-5"></i><br>
-                                    <span class="fw-bold">DOCX</span> (Word)
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            <div class="modal fade" id="modalBuscarItemComposicao" tabindex="-2" aria-hidden="true"
-                data-bs-backdrop="static">
-                <div class="modal-dialog modal-lg">
-                    <div class="modal-content">
-                        <div class="modal-header">
-                            <h5 class="modal-title fs-6"><i class="bi bi-search me-2"></i>Buscar Insumo / Composição
-                                Auxiliar</h5>
-                            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                        </div>
-                        <div class="modal-body bg-light">
-                            <div class="card body-bg border-0">
-                                <div class="card-body p-2">
-                                    <!-- Linha 1: Filtros -->
-                                    <div class="row g-2 mb-2">
-                                        <div class="col-md-4">
-                                            <label class="form-label small fw-bold mb-1">Fonte</label>
-                                            <select class="form-select form-select-sm" id="busca-item-fonte"
-                                                onchange="toggleBuscaItemMode()">
-                                                <option value="SEINFRA" selected>SEINFRA</option>
-                                                <option value="SINAPI">SINAPI</option>
-                                                <option value="ORSE">ORSE</option>
-                                                <option value="MERCADO">MERCADO</option>
-                                                <option value="OUTRAS">OUTRAS</option>
-                                            </select>
-                                        </div>
-                                        <div class="col-md-4">
-                                            <label class="form-label small fw-bold mb-1">Versão</label>
-                                            <select class="form-select form-select-sm" id="busca-item-versao">
-                                                <option value="">Carregando...</option>
-                                            </select>
-                                        </div>
-                                        <div class="col-md-4">
-                                            <label class="form-label small fw-bold mb-1">Referência</label>
-                                            <select class="form-select form-select-sm" id="busca-item-referencia">
-                                                <option value="Onerada">Onerada</option>
-                                                <option value="Desonerada">Desonerada</option>
-                                            </select>
-                                        </div>
-                                    </div>
-
-                                    <!-- CONTAINER 1: BUSCA -->
-                                    <div id="container-busca-item">
-                                        <div class="row g-2">
-                                            <div class="col-md-10">
-                                                <input type="text" class="form-control form-control-sm"
-                                                    id="busca-item-termo" placeholder="Digite código ou descrição..."
-                                                    onkeyup="if(event.key === 'Enter') executarBuscaItemComposicao()">
-                                            </div>
-                                            <div class="col-md-2">
-                                                <button class="btn btn-primary btn-sm w-100"
-                                                    onclick="executarBuscaItemComposicao()">
-                                                    <i class="bi bi-search"></i>
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <!-- CONTAINER 2: CADASTRO MANUAL -->
-                                    <div id="form-cadastro-mercado" class="d-none mt-2 border-top pt-2">
-                                        <div class="row g-2">
-                                            <div class="col-md-12">
-                                                <label class="form-label small fw-bold mb-1">Descrição do Item</label>
-                                                <textarea class="form-control form-control-sm" id="mercado-desc"
-                                                    rows="2" placeholder="Descrição completa..."></textarea>
-                                            </div>
-                                            <div class="col-md-2">
-                                                <label class="form-label small fw-bold mb-1">Unid.</label>
-                                                <input type="text" class="form-control form-control-sm"
-                                                    id="mercado-unid" placeholder="UN">
-                                            </div>
-                                            <div class="col-md-3">
-                                                <label class="form-label small fw-bold mb-1">Preço Unit.</label>
-                                                <div class="input-group input-group-sm">
-                                                    <span class="input-group-text">R$</span>
-                                                    <input type="text" class="form-control" id="mercado-preco"
-                                                        oninput="formatMoneyInput(this)" placeholder="0,00">
-                                                </div>
-                                            </div>
-                                            <div class="col-md-2">
-                                                <label class="form-label small fw-bold mb-1">Coefic.</label>
-                                                <input type="number" class="form-control form-control-sm"
-                                                    id="mercado-coef" value="1.00" min="0" step="0.0001">
-                                            </div>
-                                            <div class="col-md-12 mt-2">
-                                                <div class="card border-0 bg-white shadow-sm">
-                                                    <div
-                                                        class="card-header bg-light py-1 d-flex justify-content-between align-items-center">
-                                                        <span class="small fw-bold text-secondary"><i
-                                                                class="bi bi-shop me-1"></i> Fornecedores (Cotações
-                                                            Coletadas)</span>
-                                                        <button type="button" class="btn btn-xs btn-primary py-0"
-                                                            onclick="adicionarLinhaFornecedor()"
-                                                            style="font-size: 0.75rem;">
-                                                            <i class="bi bi-plus-lg"></i> Adicionar Fornecedor
-                                                        </button>
-                                                    </div>
-                                                    <div class="card-body p-2">
-                                                        <div id="container-fornecedores" class="mb-2">
-                                                            <!-- Linhas de fornecedores adicionadas dinamicamente -->
-                                                        </div>
-                                                        <div class="d-flex align-items-center gap-3 border-top pt-2">
-                                                            <div class="small fw-bold text-muted">Adoção do Preço:</div>
-                                                            <div class="form-check form-check-inline mb-0">
-                                                                <input class="form-check-input" type="radio"
-                                                                    name="mercado-metodo-preco" id="metodo-menor"
-                                                                    value="MENOR" checked
-                                                                    onchange="calcularPrecoAdotado()">
-                                                                <label class="form-check-label small"
-                                                                    for="metodo-menor">Menor
-                                                                    Preço</label>
-                                                            </div>
-                                                            <div class="form-check form-check-inline mb-0">
-                                                                <input class="form-check-input" type="radio"
-                                                                    name="mercado-metodo-preco" id="metodo-media"
-                                                                    value="MEDIA" onchange="calcularPrecoAdotado()">
-                                                                <label class="form-check-label small"
-                                                                    for="metodo-media">Média
-                                                                    Aritmética</label>
-                                                            </div>
-                                                        </div>
-                                                        <div class="card bg-light border-0 p-2 mt-1">
-                                                            <div class="row g-2 align-items-end">
-                                                                <div
-                                                                    class="col-md-12 mb-1 d-flex justify-content-between align-items-center">
-                                                                    <span class="badge bg-secondary">Cálculo Retroativo
-                                                                        (Opcional)</span>
-                                                                    <div>
-                                                                        <button type="button"
-                                                                            class="btn btn-sm btn-success py-0 me-1"
-                                                                            style="font-size: 0.8rem;"
-                                                                            id="btn-buscar-incc"
-                                                                            onclick="buscarIndicesAutomatico()">
-                                                                            <i class="bi bi-cloud-download me-1"></i>
-                                                                            Buscar
-                                                                            INCC-DI
-                                                                        </button>
-                                                                        <a href="https://sindusconce.com.br/indices-economicos/"
-                                                                            target="_blank" rel="noopener noreferrer"
-                                                                            class="btn btn-sm btn-outline-primary py-0"
-                                                                            style="font-size: 0.8rem;"
-                                                                            title="Consultar Manualmente">
-                                                                            <i class="bi bi-box-arrow-up-right"></i>
-                                                                            Manual
-                                                                        </a>
-                                                                    </div>
-                                                                </div>
-                                                                <div class="col-md-2">
-                                                                    <label class="form-label small fw-bold mb-0">Data
-                                                                        Cotação</label>
-                                                                    <input type="text"
-                                                                        class="form-control form-control-sm"
-                                                                        id="mercado-data-ini" placeholder="MM/AAAA"
-                                                                        maxlength="7"
-                                                                        oninput="formatMonthYearInput(this)">
-                                                                </div>
-                                                                <div class="col-md-2">
-                                                                    <label class="form-label small fw-bold mb-0">Ind.
-                                                                        Cotação</label>
-                                                                    <input type="text"
-                                                                        class="form-control form-control-sm"
-                                                                        id="mercado-ind-ini"
-                                                                        oninput="formatIndexInput(this)"
-                                                                        placeholder="0,000">
-                                                                </div>
-                                                                <div class="col-md-2">
-                                                                    <label
-                                                                        class="form-label small fw-bold mb-0">Data-Base
-                                                                        Orç.</label>
-                                                                    <input type="text"
-                                                                        class="form-control form-control-sm"
-                                                                        id="mercado-data-fin" placeholder="MM/AAAA"
-                                                                        maxlength="7"
-                                                                        oninput="formatMonthYearInput(this)">
-                                                                </div>
-                                                                <div class="col-md-2">
-                                                                    <label class="form-label small fw-bold mb-0">Ind.
-                                                                        Data-Base</label>
-                                                                    <input type="text"
-                                                                        class="form-control form-control-sm"
-                                                                        id="mercado-ind-fin"
-                                                                        oninput="formatIndexInput(this)"
-                                                                        placeholder="0,000">
-                                                                </div>
-                                                                <div class="col-md-4">
-                                                                    <label class="form-label small fw-bold mb-0">Novo
-                                                                        Preço</label>
-                                                                    <div class="form-control form-control-sm bg-white text-end text-success fw-bold"
-                                                                        id="mercado-preco-calc"
-                                                                        style="overflow:visible;">R$
-                                                                        0,00</div>
-                                                                </div>
-                                                            </div>
-                                                            <button type="button"
-                                                                class="btn btn-sm btn-primary w-100 mt-2"
-                                                                onclick="adicionarItemMercadoManual()">
-                                                                <i class="bi bi-plus-lg me-1"></i> Adicionar Cotação
-                                                            </button>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <!-- CONTAINER 3: CADASTRO MANUAL - OUTRAS FONTES -->
-                                    <div id="form-cadastro-outras" class="d-none mt-2 border-top pt-2">
-                                        <div class="row g-2">
-                                            <div class="col-md-12">
-                                                <label class="form-label small fw-bold mb-1">Descrição do Item</label>
-                                                <textarea class="form-control form-control-sm" id="outras-desc"
-                                                    rows="2" placeholder="Descrição completa..."></textarea>
-                                            </div>
-                                            <div class="col-md-3">
-                                                <label class="form-label small fw-bold mb-1">Unid.</label>
-                                                <input type="text" class="form-control form-control-sm"
-                                                    id="outras-unid" placeholder="UN">
-                                            </div>
-                                            <div class="col-md-3">
-                                                <label class="form-label small fw-bold mb-1">Preço</label>
-                                                <div class="input-group input-group-sm">
-                                                    <span class="input-group-text">R$</span>
-                                                    <input type="text" class="form-control" id="outras-preco"
-                                                        oninput="formatMoneyInput(this); calcularValorTotalOutras()"
-                                                        placeholder="0,00">
-                                                </div>
-                                            </div>
-                                            <div class="col-md-3">
-                                                <label class="form-label small fw-bold mb-1">Coeficiente</label>
-                                                <input type="number" class="form-control form-control-sm"
-                                                    id="outras-coef" value="1.00" min="0" step="0.0001"
-                                                    oninput="calcularValorTotalOutras()">
-                                            </div>
-                                            <div class="col-md-3">
-                                                <label class="form-label small fw-bold mb-1">Valor Total</label>
-                                                <div class="form-control form-control-sm bg-light text-end text-success fw-bold"
-                                                    id="outras-valor-total-calc">R$ 0,00</div>
-                                            </div>
-                                        </div>
-                                        <button type="button" class="btn btn-sm btn-primary w-100 mt-2"
-                                            onclick="adicionarItemOutrasManual()">
-                                            <i class="bi bi-plus-lg me-1"></i> Adicionar Item
-                                        </button>
-                                    </div>
-
-                                    <div class="list-group mt-2 border shadow-sm bg-white" id="lista-resultados-itens"
-                                        style="max-height: 300px; overflow-y: auto;">
-                                        <div class="text-center py-3 text-muted small">Digite algo para buscar...</div>
-                                    </div>
-                                </div>
-                            </div>
                             <div class="modal fade" id="modalVincularFiscal" tabindex="-1" aria-hidden="true"
                                 data-bs-backdrop="static">
                                 <div class="modal-dialog modal-dialog-centered">
@@ -4951,90 +4849,6 @@
                                  NOVOS MODAIS - ABA COMPOSIÇÕES (RÉPLICA DE ORÇAMENTOS)
                                  ========================================================================================= -->
 
-                                    <!-- 1. CADASTRAR NOVA COMPOSIÇÃO -->
-                                    <div class="modal fade" id="modalCadastrarComposicao" tabindex="-1">
-                                        <div class="modal-dialog">
-                                            <div class="modal-content">
-                                                <div class="modal-header bg-success text-white">
-                                                    <h5 class="modal-title fs-6 fw-bold"><i
-                                                            class="bi bi-cloud-plus me-2"></i>Cadastrar composição</h5>
-                                                    <button type="button" class="btn-close btn-close-white"
-                                                        data-bs-dismiss="modal"></button>
-                                                </div>
-                                                <div class="modal-body">
-                                                    <form id="formNovaComposicao">
-                                                        <div class="mb-3">
-                                                            <label class="form-label small fw-bold">1. CATEGORIA
-                                                                (PRINCIPAL)
-                                                                *</label>
-                                                            <input type="text" class="form-control" name="CATEGORIA"
-                                                                list="listaCategoriasComp" required
-                                                                placeholder="Ex: ESCOLAS">
-                                                            <datalist id="listaCategoriasComp">
-                                                                <option value="ESCOLAS">
-                                                                <option value="SISTEMAS PENITENCIÁRIOS">
-                                                                <option value="ESTRADAS">
-                                                                <option value="ARENINHAS">
-                                                            </datalist>
-                                                        </div>
-
-                                                        <div class="mb-3">
-                                                            <label class="form-label small fw-bold">2. SUBCATEGORIA
-                                                                *</label>
-                                                            <input type="text" class="form-control" name="SUBCATEGORIA"
-                                                                list="listaSubcategoriasComp" required
-                                                                placeholder="Ex: ESCOLAS DE ENSINO MÉDIO">
-                                                            <datalist id="listaSubcategoriasComp">
-                                                                <option value="ESCOLAS DE ENSINO MÉDIO">
-                                                                <option value="ESCOLAS PROFISSIONALIZANTES">
-                                                                <option value="QUADRAS POLIESPORTIVAS">
-                                                            </datalist>
-                                                        </div>
-
-                                                        <div class="mb-3">
-                                                            <label class="form-label small fw-bold">3. Nome da composição / item *</label>
-                                                            <input type="text" class="form-control" name="OBRA" required
-                                                                placeholder="Ex: E.E.M. - COMPOSIÇÃO ANALÍTICA">
-                                                        </div>
-
-                                                        <div class="mb-3">
-                                                            <label class="form-label small fw-bold">Arquivo da composição *</label>
-                                                            <input type="file" class="form-control"
-                                                                id="inputArquivoUploadComp" required
-                                                                accept=".xlsx,.xls,.pdf">
-                                                            <div class="form-text">O sistema fará o upload e gerará o
-                                                                link
-                                                                automaticamente.
-                                                            </div>
-                                                        </div>
-
-                                                        <div class="row">
-                                                            <div class="col-md-6 mb-3">
-                                                                <label class="form-label small fw-bold">DATA</label>
-                                                                <input type="date" class="form-control" name="DATA"
-                                                                    id="input-data-hoje-comp" required>
-                                                            </div>
-                                                            <div class="col-md-6 mb-3">
-                                                                <label class="form-label small fw-bold">Status</label>
-                                                                <select class="form-select" name="STATUS">
-                                                                    <option value="Disponível" selected>Disponível
-                                                                    </option>
-                                                                    <option value="Em Revisão">Em Revisão</option>
-                                                                </select>
-                                                            </div>
-                                                        </div>
-                                                    </form>
-                                                </div>
-                                                <div class="modal-footer">
-                                                    <button type="button" class="btn btn-secondary btn-sm"
-                                                        data-bs-dismiss="modal">Cancelar</button>
-                                                    <button type="button" class="btn btn-success btn-sm"
-                                                        onclick="salvarNovaComposicao()">Salvar</button>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-
                                     <!-- Modal Comentar Composição -->
                                     <div class="modal fade" id="modalComentarioComposicao" tabindex="-1">
                                             <div class="modal-dialog modal-xl modal-dialog-scrollable">
@@ -5098,55 +4912,6 @@
                                                     </div>
                                                 </div>
                                             </div>
-                                    </div>
-
-                                    <!-- Modal Nova Versão Composição -->
-                                    <div class="modal fade" id="modalNovaVersaoComposicao" tabindex="-1">
-                                                <div class="modal-dialog">
-                                                    <div class="modal-content">
-                                                        <div class="modal-header bg-success text-white">
-                                                            <h5 class="modal-title fs-6 fw-bold"><i
-                                                                    class="bi bi-cloud-arrow-up me-2"></i>Atualizar arquivo (composição)</h5>
-                                                            <button type="button" class="btn-close btn-close-white"
-                                                                data-bs-dismiss="modal"></button>
-                                                        </div>
-                                                        <div class="modal-body">
-                                                            <form id="formNovaVersaoComposicao">
-                                                                <input type="hidden" id="update-id-composicao">
-
-                                                                <div class="mb-3">
-                                                                    <label class="form-label small fw-bold">Novo arquivo (PDF/XLS)</label>
-                                                                    <input type="file" class="form-control"
-                                                                        id="inputArquivoUpdateComp" required
-                                                                        accept=".xlsx,.xls,.pdf">
-                                                                </div>
-
-                                                                <div class="mb-3">
-                                                                    <label class="form-label small fw-bold">Descrição das alterações</label>
-                                                                    <textarea class="form-control"
-                                                                        id="inputDescricaoUpdateComp" rows="3"
-                                                                        placeholder="Ex: Atualizado insumos e coeficientes conforme tabela vigente."></textarea>
-                                                                    <div class="form-text">Essa informação ficará
-                                                                        gravada no
-                                                                        histórico.</div>
-                                                                </div>
-
-                                                                <div class="alert alert-light border small text-muted">
-                                                                    <i class="bi bi-info-circle me-1"></i> Isso criará
-                                                                    uma
-                                                                    nova versão e notificará os
-                                                                    interessados.
-                                                                </div>
-                                                            </form>
-                                                        </div>
-                                                        <div class="modal-footer justify-content-center">
-                                                            <button type="button" class="btn btn-success w-100 fw-bold"
-                                                                onclick="enviarNovaVersaoComposicao()">
-                                                                <i class="bi bi-send-check me-1"></i> Salvar nova versão
-                                                            </button>
-                                                        </div>
-                                                    </div>
-                                                </div>
                                     </div>
 
                                     <!-- Modal Atender Solicitação (Composição) -->
@@ -5241,8 +5006,22 @@
                                                             </div>
                                                     </div>
                                     </div>
-                                    <!-- Obs: o modal "Exportar Composição" já existe como #modalExportarComposicao
-                                         (banco de composições); a duplicata que existia aqui foi removida. -->
+                                    <!-- Obs: o modal "Exportar Composição" (PDF/DOCX) foi removido em 10/12/2026: o PDF sai pelo botão Imprimir
+                                         da lista (impressão do navegador). -->
+
+                                    <!-- Painel lateral de detalhes da composição (composicoes_lista.js: abrirPainelComposicao) -->
+                                    <div class="offcanvas offcanvas-end cp-painel" tabindex="-1" id="painelComposicao" aria-labelledby="painelComposicaoTitulo">
+                                        <div class="offcanvas-header">
+                                            <div class="cp-painel-cab">
+                                                <div class="cp-painel-cod" id="painelComposicaoCodigo"></div>
+                                                <h5 class="offcanvas-title" id="painelComposicaoTitulo"></h5>
+                                                <div class="cp-painel-meta" id="painelComposicaoMeta"></div>
+                                            </div>
+                                            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Fechar"></button>
+                                        </div>
+                                        <div class="offcanvas-body" id="painelComposicaoCorpo"></div>
+                                        <div class="cp-painel-rodape" id="painelComposicaoAcoes"></div>
+                                    </div>
 
                                     <!-- MODAL VISUALIZAR RELATÓRIO DA COMPOSIÇÃO (SOP) -->
                                                                     <div class="modal fade" id="modalDetalheComposicao"
@@ -5368,8 +5147,11 @@
                                                                     <script src="modules/curva-abc/curva_abc_processo.js"></script>
                                                                     <script src="modules/tabelas/tabelas.js"></script>
                                                                     <script src="shared/crud-genericos.js"></script>
+                                                                    <script src="modules/composicoes/composicoes_motor.js"></script>
                                                                     <script src="modules/composicoes/app.js"></script>
                                                                     <script src="modules/composicoes/composicoes.js"></script>
+                                                                    <script src="modules/composicoes/composicoes_lista.js"></script>
+                                                                    <script src="modules/composicoes/composicoes_editor.js"></script>
                                                                     <script src="modules/orcamentos/orcamentos.js"></script>
                                                                     <script src="modules/contratos/contratos.js"></script>
                                                                     <script src="modules/atividades/atividades.js"></script>
